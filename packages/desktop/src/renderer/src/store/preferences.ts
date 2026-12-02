@@ -40,6 +40,10 @@ export interface PreferencesState {
   treePathExcludePatterns: string[]
   language: string
   kdbxAutoLockMinutes: number
+  clipboardHistoryEnabled: boolean
+  clipboardAutoClearEnabled: boolean
+  clipboardAutoExpireEnabled: boolean
+  clipboardAutoExpireMinutes: number
 
   // ----- Editor / typography -----
   editorFontFamily: string
@@ -143,6 +147,10 @@ export const usePreferencesStore = defineStore('preferences', {
     treePathExcludePatterns: [],
     language: DEFAULT_LANGUAGE,
     kdbxAutoLockMinutes: 5,
+    clipboardHistoryEnabled: false,
+    clipboardAutoClearEnabled: true,
+    clipboardAutoExpireEnabled: true,
+    clipboardAutoExpireMinutes: 10,
 
     editorFontFamily: 'Open Sans',
     fontSize: 16,

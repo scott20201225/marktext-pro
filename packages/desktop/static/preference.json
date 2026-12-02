@@ -75,5 +75,10 @@
 
   "kdbxAutoLockMinutes": 5,
 
+  "clipboardHistoryEnabled": false,
+  "clipboardAutoClearEnabled": true,
+  "clipboardAutoExpireEnabled": true,
+  "clipboardAutoExpireMinutes": 10,
+
   "watcherUsePolling": false
 }

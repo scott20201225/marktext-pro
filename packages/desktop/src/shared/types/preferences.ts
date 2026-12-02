@@ -65,6 +65,10 @@ export interface IUserPreferences {
   autoNormalizeLineEndings?: boolean
   watcherUsePolling?: boolean
   kdbxAutoLockMinutes?: number
+  clipboardHistoryEnabled?: boolean
+  clipboardAutoClearEnabled?: boolean
+  clipboardAutoExpireEnabled?: boolean
+  clipboardAutoExpireMinutes?: number
   treePathExcludePatterns?: string[]
   [key: string]: unknown
 }

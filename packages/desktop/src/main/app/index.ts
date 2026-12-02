@@ -18,6 +18,7 @@ import { registerKeyboardListeners } from '../keyboard'
 import { registerGlobalShortcuts } from '../keyboard/globalShortcuts'
 import { getCaptureWindowManager } from '../windows/captureWindow'
 import { getPinWindowManager } from '../windows/pinWindow'
+import { getClipboardService } from '../clipboard'
 import { selectTheme } from '../menu/actions/theme'
 import { dockMenu } from '../menu/templates'
 import registerSpellcheckerListeners from '../spellchecker'
@@ -294,6 +295,9 @@ class App {
   ready = (): void => {
     const { _args: args, _openFilesCache } = this
     const { preferences, editorBufferStore } = this._accessor
+
+    // Initialize clipboard service with saved privacy config (purges on startup if disabled)
+    void getClipboardService().initializeWithPreferences(preferences)
 
     // Initialize language settings
     const rawPreferences = preferences.getAll()
