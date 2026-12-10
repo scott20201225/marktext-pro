@@ -128,14 +128,25 @@ const toRgbaColor = (color: string, alpha: number): string => {
 
 const getAdapterCss = (payload: MarkTextProThemePayload): string => {
   const isFrosted = payload.frostedGlass !== false
+  const isMac = typeof process !== 'undefined' && process.platform === 'darwin'
   const background = getColor(payload, 'editorBgColor', '#ffffff', '#24292e')
+  const sideBarBackground = getColor(payload, 'sideBarBgColor', '#f2f2f2', '#232323')
   const panel = getColor(payload, 'itemBgColor', '#f6f8fa', '#2f363d')
   const toolbar = getColor(payload, 'editorBgColor', '#ffffff', '#24292e')
+  const surroundBg = toRgbaColor(sideBarBackground, 0.74)
   const surfaceBg = isFrosted ? toRgbaColor(background, 0.78) : background
-  const layerBg = isFrosted ? toRgbaColor(panel, 0.18) : panel
-  const toolbarBg = isFrosted ? toRgbaColor(toolbar, 0.22) : toolbar
   const hover = getColor(payload, 'floatHoverColor', '#f3f4f6', '#3a3f4b')
+  const hoverTranslucent = isFrosted ? toRgbaColor(hover, 0.55) : hover
+  const railHoverBg = payload.isDark ? 'rgba(255, 255, 255, 0.07)' : 'rgba(0, 0, 0, 0.06)'
   const border = getColor(payload, 'floatBorderColor', '#d0d7de', '#444c56')
+  const hairlineBorder = payload.isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.08)'
+  const cardBorder = isFrosted ? hairlineBorder : border
+  const layerBg = isFrosted
+    ? (payload.isDark ? 'rgba(255, 255, 255, 0.04)' : 'rgba(0, 0, 0, 0.03)')
+    : panel
+  const toolbarBg = isFrosted
+    ? (payload.isDark ? 'rgba(255, 255, 255, 0.03)' : 'rgba(255, 255, 255, 0.14)')
+    : toolbar
   const contrastBorder = getColor(payload, 'editorColor30', '#8c959f', '#6e7681')
   const text = getColor(payload, 'editorColor', '#24292f', '#c9d1d9')
   const textStrong = getColor(payload, 'editorColor80', '#1f2328', '#f0f3f6')
@@ -145,7 +156,10 @@ const getAdapterCss = (payload: MarkTextProThemePayload): string => {
   const accentSoft = getColor(payload, 'themeColor20', 'rgba(9, 105, 218, 0.16)', 'rgba(88, 166, 255, 0.18)')
   const accentSofter = getColor(payload, 'themeColor10', 'rgba(9, 105, 218, 0.08)', 'rgba(88, 166, 255, 0.10)')
   const selection = getColor(payload, 'selectionColor', accentSoft, accentSoft)
+  const selectedTranslucent = isFrosted ? toRgbaColor(selection, payload.isDark ? 0.26 : 0.20) : selection
+  const selectedActiveTranslucent = isFrosted ? toRgbaColor(accent, payload.isDark ? 0.28 : 0.22) : accentSoft
   const input = getColor(payload, 'inputBgColor', '#ffffff', '#1f242b')
+  const inputBg = isFrosted ? toRgbaColor(input, payload.isDark ? 0.45 : 0.68) : input
   const deleteColor = getColor(payload, 'deleteColor', '#cf222e', '#ff7b72')
 
   return `
@@ -158,32 +172,33 @@ body.theme-dark {
   --box-background-color: ${background};
   --box-alt-background-color: ${layerBg};
   --box-skeleton-background-color: ${layerBg};
-  --box-border-color: ${border};
+  --box-border-color: ${isFrosted ? hairlineBorder : border};
   --box-border-contrast-color: ${contrastBorder};
   --box-border-accent-color: ${accent};
-  --box-selected-background-color: ${selection};
-  --box-selected-active-background-color: ${accentSoft};
+  --box-selected-background-color: ${selectedTranslucent};
+  --box-selected-active-background-color: ${selectedActiveTranslucent};
   --box-selected-text-color: ${textStrong};
-  --box-hover-background-color: ${hover};
+  --box-hover-background-color: ${hoverTranslucent};
   --box-hover-text-color: ${textStrong};
+  --list-item-hover-background-color: ${hoverTranslucent};
   --text-color: ${text};
   --text-secondary-color: ${textSecondary};
   --text-secondary-color-muted: ${textMuted};
   --toolbar-background-color: ${toolbarBg};
-  --toolbar-border-color: ${border};
+  --toolbar-border-color: ${hairlineBorder};
   --toolbar-text-color: ${text};
   --toolbar-text-secondary-color: ${textSecondary};
   --toolbar-button-color: ${text};
   --toolbar-button-background-color: transparent;
-  --toolbar-button-border-color: ${border};
+  --toolbar-button-border-color: ${hairlineBorder};
   --toolbar-button-secondary-color: ${textSecondary};
   --toolbar-button-hover-color: ${textStrong};
-  --toolbar-button-hover-background-color: ${hover};
-  --toolbar-button-hover-border-color: ${border};
-  --toolbar-button-focus-background-color: ${hover};
+  --toolbar-button-hover-background-color: ${hoverTranslucent};
+  --toolbar-button-hover-border-color: ${hairlineBorder};
+  --toolbar-button-focus-background-color: ${hoverTranslucent};
   --toolbar-button-active-color: ${textStrong};
   --toolbar-button-active-background-color: ${layerBg};
-  --toolbar-button-active-border-color: ${border};
+  --toolbar-button-active-border-color: ${hairlineBorder};
   --toolbar-button-progress-color: ${accentSofter};
   --toolbar-button-focus-progress-color: ${accentSoft};
   --toolbar-button-hover-progress-color: ${accentSoft};
@@ -192,7 +207,7 @@ body.theme-dark {
   --toolbar-badge-active-background-color: ${accentSoft};
   --tab-bar-background-color: ${layerBg};
   --tab-bar-active-background-color: ${isFrosted ? 'transparent' : background};
-  --tab-bar-hover-background-color: ${hover};
+  --tab-bar-hover-background-color: ${hoverTranslucent};
   --app-menu-button-color: ${text};
   --app-menu-button-hover-color: ${textStrong};
   --app-menu-button-active-color: ${textStrong};
@@ -206,9 +221,9 @@ body.theme-dark {
   --button-hover-background: ${accent};
   --button-text-color: ${getColor(payload, 'buttonPrimaryFontColor', '#ffffff', '#ffffff')};
   --button-focus-border-color: ${accentSoft};
-  --secondary-button-background: ${panel};
-  --secondary-button-hover-background: ${hover};
-  --secondary-button-border-color: ${border};
+  --secondary-button-background: ${layerBg};
+  --secondary-button-hover-background: ${hoverTranslucent};
+  --secondary-button-border-color: ${hairlineBorder};
   --secondary-button-hover-border-color: ${contrastBorder};
   --secondary-button-text-color: ${text};
   --link-button-color: ${accent};
@@ -216,20 +231,50 @@ body.theme-dark {
   --link-button-selected-hover-color: ${accent};
   --scroll-bar-thumb-background-color: ${payload.isDark ? 'rgba(255, 255, 255, 0.2)' : 'rgba(0, 0, 0, 0.2)'};
   --scroll-bar-thumb-background-color-active: ${payload.isDark ? 'rgba(255, 255, 255, 0.45)' : 'rgba(0, 0, 0, 0.45)'};
-  --input-background-color: ${input};
-  --text-field-background-color: ${input};
-  --form-control-background-color: ${input};
+  --input-background-color: ${inputBg};
+  --text-field-background-color: ${inputBg};
+  --form-control-background-color: ${inputBg};
   --color-renamed: ${accent};
   --color-deleted: ${deleteColor};
+  ${
+    isFrosted
+      ? `
+  --diff-border-color: ${hairlineBorder};
+  --diff-gutter-color: ${hairlineBorder};
+  --diff-gutter-background-color: transparent;
+  --diff-empty-row-background-color: transparent;
+  --diff-empty-row-gutter-background-color: transparent;
+  --diff-hunk-background-color: ${payload.isDark ? 'rgba(130, 152, 184, 0.10)' : 'rgba(9, 105, 218, 0.07)'};
+  --diff-hunk-gutter-background-color: ${payload.isDark ? 'rgba(130, 152, 184, 0.14)' : 'rgba(9, 105, 218, 0.11)'};
+  --diff-hunk-border-color: ${hairlineBorder};
+  --diff-hunk-gutter-color: ${hairlineBorder};
+  --diff-add-background-color: ${payload.isDark ? 'rgba(46, 160, 67, 0.15)' : 'rgba(46, 160, 67, 0.12)'};
+  --diff-add-gutter-background-color: ${payload.isDark ? 'rgba(46, 160, 67, 0.24)' : 'rgba(46, 160, 67, 0.18)'};
+  --diff-add-inner-background-color: ${payload.isDark ? 'rgba(46, 160, 67, 0.34)' : 'rgba(46, 160, 67, 0.28)'};
+  --diff-add-border-color: ${payload.isDark ? 'rgba(46, 160, 67, 0.28)' : 'rgba(46, 160, 67, 0.24)'};
+  --diff-add-gutter-color: ${payload.isDark ? 'rgba(46, 160, 67, 0.28)' : 'rgba(46, 160, 67, 0.24)'};
+  --diff-delete-background-color: ${payload.isDark ? 'rgba(248, 81, 73, 0.15)' : 'rgba(207, 34, 46, 0.11)'};
+  --diff-delete-gutter-background-color: ${payload.isDark ? 'rgba(248, 81, 73, 0.24)' : 'rgba(207, 34, 46, 0.17)'};
+  --diff-delete-inner-background-color: ${payload.isDark ? 'rgba(248, 81, 73, 0.34)' : 'rgba(207, 34, 46, 0.26)'};
+  --diff-delete-border-color: ${payload.isDark ? 'rgba(248, 81, 73, 0.28)' : 'rgba(207, 34, 46, 0.22)'};
+  --diff-delete-gutter-color: ${payload.isDark ? 'rgba(248, 81, 73, 0.28)' : 'rgba(207, 34, 46, 0.22)'};
+  --diff-hover-background-color: ${accentSoft};
+  --diff-selected-background-color: ${selection};
+  --diff-add-hover-background-color: ${payload.isDark ? 'rgba(46, 160, 67, 0.26)' : 'rgba(46, 160, 67, 0.22)'};
+  --diff-delete-hover-background-color: ${payload.isDark ? 'rgba(248, 81, 73, 0.26)' : 'rgba(207, 34, 46, 0.20)'};
+  --box-overflow-shadow-background: transparent;
+  --box-overflow-shadow-background-two: none;
+  `
+      : ''
+  }
 }
 
 html,
-body {
-  background: ${isFrosted ? 'transparent' : background} !important;
-}
-
-#desktop-app-container {
-  background: ${surfaceBg} !important;
+body,
+#desktop-app-container,
+#desktop-app-chrome {
+  background: transparent !important;
+  background-color: transparent !important;
 }
 
 body.marktextpro-theme-adapted {
@@ -239,50 +284,91 @@ body.marktextpro-theme-adapted {
 ${
   isFrosted
     ? `
-body.marktextpro-theme-adapted #desktop-app-chrome,
-body.marktextpro-theme-adapted #desktop-app-contents,
 body.marktextpro-theme-adapted #repository,
 body.marktextpro-theme-adapted #repository-sidebar,
 body.marktextpro-theme-adapted .sidebar,
 body.marktextpro-theme-adapted .panel,
 body.marktextpro-theme-adapted .list:not(.popover-list),
+body.marktextpro-theme-adapted #repository .list:not(.popover-list) .ReactVirtualized__Grid,
+body.marktextpro-theme-adapted #repository .ReactVirtualized__Grid,
+body.marktextpro-theme-adapted #repository .ReactVirtualized__Grid__innerScrollContainer,
+body.marktextpro-theme-adapted #repository .file-list,
+body.marktextpro-theme-adapted #repository .commit-details,
+body.marktextpro-theme-adapted #repository .commit-details .fill-window,
+body.marktextpro-theme-adapted #repository #expandable-commit-summary,
+body.marktextpro-theme-adapted #repository #expandable-commit-summary .ecs-description-text,
+body.marktextpro-theme-adapted #repository #compare-view .compare-form,
+body.marktextpro-theme-adapted #repository .changes-list-container .list-item:not(.selected):not(:hover),
+body.marktextpro-theme-adapted #repository .file-list .list-item:not(.selected):not(:hover),
 body.marktextpro-theme-adapted #commit-list,
 body.marktextpro-theme-adapted #commit-list .commit:not(.selected):not(.highlighted):not(:hover),
 body.marktextpro-theme-adapted #history,
 body.marktextpro-theme-adapted #compare-view,
 body.marktextpro-theme-adapted #compare-view .merge-status,
 body.marktextpro-theme-adapted .changes-list-container,
+body.marktextpro-theme-adapted #commit-summary-and-description .commit-message,
+body.marktextpro-theme-adapted .diff-container,
+body.marktextpro-theme-adapted .diff,
+body.marktextpro-theme-adapted .diff-code-mirror,
 body.marktextpro-theme-adapted .diff-code-mirror .CodeMirror,
 body.marktextpro-theme-adapted .diff-code-mirror .CodeMirror-gutters,
 body.marktextpro-theme-adapted .diff-code-mirror .CodeMirror-gutter,
+body.marktextpro-theme-adapted .diff-code-mirror .CodeMirror-lines .diff-line-gutter:not(.diff-add):not(.diff-delete):not(.diff-hunk),
+body.marktextpro-theme-adapted .diff-code-mirror .CodeMirror-linebackground.diff-context,
+body.marktextpro-theme-adapted .side-by-side-diff,
+body.marktextpro-theme-adapted .side-by-side-diff .diff-gutter:not(.diff-add):not(.diff-delete):not(.diff-hunk),
+body.marktextpro-theme-adapted .side-by-side-diff .content:not(.diff-add):not(.diff-delete):not(.diff-hunk),
+body.marktextpro-theme-adapted .image-diff-container,
 body.marktextpro-theme-adapted .welcome,
 body.marktextpro-theme-adapted .blank-slate,
 body.marktextpro-theme-adapted #no-changes,
 body.marktextpro-theme-adapted .onboarding-tutorial,
 body.marktextpro-theme-adapted .ci-check-run-list,
-body.marktextpro-theme-adapted .tab-bar-item.selected {
+body.marktextpro-theme-adapted .tab-bar,
+body.marktextpro-theme-adapted .tab-bar-item:not(.selected):not(:hover),
+body.marktextpro-theme-adapted #desktop-app-toolbar .toolbar-button > button,
+body.marktextpro-theme-adapted #desktop-app-toolbar .push-pull-button > button {
   background: transparent !important;
   background-color: transparent !important;
+}
+
+body.marktextpro-theme-adapted .commit-indicators .tag-name {
+  box-shadow: none !important;
+}
+
+body.marktextpro-theme-adapted .diff-container .header,
+body.marktextpro-theme-adapted .commit-details .file-list-header,
+body.marktextpro-theme-adapted .changes-list-container .header,
+body.marktextpro-theme-adapted #commit-summary-and-description {
+  background: ${layerBg} !important;
+  background-color: ${layerBg} !important;
 }
 `
     : ''
 }
 
-body.marktextpro-theme-adapted::before {
-  content: "";
-  position: fixed;
-  z-index: 15;
-  top: 0;
-  bottom: 0;
-  left: calc(var(--marktextpro-github-action-rail-width) - 1px);
-  width: 1px;
-  background: ${border};
-  pointer-events: none;
+body.marktextpro-theme-adapted #desktop-app-contents {
+  position: fixed !important;
+  top: ${isMac ? '0px' : '8px'};
+  right: 8px;
+  bottom: 8px;
+  left: calc(var(--marktextpro-github-action-rail-width) + 1px);
+  width: auto !important;
+  height: auto !important;
+  margin-left: 0 !important;
+  border-radius: 12px;
+  border: 1px solid ${cardBorder};
+  box-shadow: 0 0 0 100vmax ${surroundBg};
+  background: ${surfaceBg} !important;
+  overflow: hidden;
 }
 
-body.marktextpro-theme-adapted #desktop-app-contents {
-  width: calc(100% - var(--marktextpro-github-action-rail-width));
-  margin-left: var(--marktextpro-github-action-rail-width);
+body.marktextpro-theme-adapted #repository {
+  border-top: none !important;
+}
+
+body.marktextpro-theme-adapted #repository-sidebar {
+  border-right: 1px solid ${hairlineBorder} !important;
 }
 
 body.marktextpro-theme-adapted #desktop-app-title-bar,
@@ -290,31 +376,115 @@ body.marktextpro-theme-adapted #desktop-app-title-bar.light-title-bar,
 body.marktextpro-theme-adapted #desktop-app-toolbar {
   background: ${toolbarBg} !important;
   background-color: ${toolbarBg} !important;
-  border-color: ${border} !important;
+  border-color: ${hairlineBorder} !important;
 }
 
 body.marktextpro-theme-adapted #desktop-app-title-bar {
-  border-bottom: 1px solid ${border} !important;
+  border-bottom: 1px solid ${hairlineBorder} !important;
 }
 
 body.marktextpro-theme-adapted #desktop-app-toolbar {
-  border-bottom: 1px solid ${border} !important;
+  border-bottom: 1px solid ${hairlineBorder} !important;
 }
 
 body.marktextpro-theme-adapted #desktop-app-toolbar .toolbar-button > button {
   background-color: transparent;
-  border-right-color: ${border};
+  border-right-color: ${hairlineBorder} !important;
 }
 
 body.marktextpro-theme-adapted #desktop-app-toolbar .toolbar-dropdown.open > .toolbar-button > button,
 body.marktextpro-theme-adapted #desktop-app-toolbar .toolbar-button > button:focus,
-body.marktextpro-theme-adapted #desktop-app-toolbar .toolbar-button > button:not(:disabled):hover {
-  background-color: ${hover};
+body.marktextpro-theme-adapted #desktop-app-toolbar .toolbar-button > button:not(:disabled):hover,
+body.marktextpro-theme-adapted #desktop-app-toolbar .push-pull-button > button:not(:disabled):hover {
+  background: ${hoverTranslucent} !important;
+  background-color: ${hoverTranslucent} !important;
+}
+
+body.marktextpro-theme-adapted .tab-bar {
+  border-bottom: 1px solid ${hairlineBorder} !important;
+}
+
+body.marktextpro-theme-adapted #repository-sidebar .tab-bar.tabs {
+  padding: 4px 6px;
+  gap: 4px;
+  background: ${layerBg} !important;
+}
+
+body.marktextpro-theme-adapted #repository-sidebar .tab-bar.tabs .tab-bar-item {
+  border: none !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  color: ${textSecondary};
+  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+body.marktextpro-theme-adapted #repository-sidebar .tab-bar.tabs .tab-bar-item:not(.selected):hover {
+  color: ${textStrong};
+  background: ${hoverTranslucent} !important;
+}
+
+body.marktextpro-theme-adapted #repository-sidebar .tab-bar.tabs .tab-bar-item.selected {
+  color: ${textStrong} !important;
+  background: ${isFrosted ? (payload.isDark ? 'rgba(255, 255, 255, 0.11)' : 'rgba(255, 255, 255, 0.72)') : surfaceBg} !important;
+  box-shadow: 0 1px 2px ${payload.isDark ? 'rgba(0, 0, 0, 0.24)' : 'rgba(0, 0, 0, 0.08)'} !important;
+}
+
+body.marktextpro-theme-adapted .commit-details .file-list-header,
+body.marktextpro-theme-adapted .commit-details .fill-window {
+  border-right-color: ${hairlineBorder} !important;
+  border-bottom-color: ${hairlineBorder} !important;
+}
+
+body.marktextpro-theme-adapted .diff-container .header,
+body.marktextpro-theme-adapted .changes-list-container .header {
+  border-bottom-color: ${hairlineBorder} !important;
+}
+
+body.marktextpro-theme-adapted #commit-summary-and-description {
+  border-top: 1px solid ${hairlineBorder} !important;
+}
+
+body.marktextpro-theme-adapted input[type="text"],
+body.marktextpro-theme-adapted input[type="search"],
+body.marktextpro-theme-adapted input[type="password"],
+body.marktextpro-theme-adapted textarea,
+body.marktextpro-theme-adapted select,
+body.marktextpro-theme-adapted .fancy-text-box-component {
+  border-radius: 8px !important;
+}
+
+body.marktextpro-theme-adapted .button-component,
+body.marktextpro-theme-adapted .secondary-button,
+body.marktextpro-theme-adapted .stashed-changes-button,
+body.marktextpro-theme-adapted .dropdown-select-button {
+  border-radius: 8px !important;
+}
+
+body.marktextpro-theme-adapted .changes-list-container .list-item,
+body.marktextpro-theme-adapted #commit-list .list-item,
+body.marktextpro-theme-adapted .filter-list .list-item {
+  border-radius: 7px;
+}
+
+body.marktextpro-theme-adapted dialog,
+body.marktextpro-theme-adapted .popover {
+  border-radius: 12px !important;
+  border-color: ${border} !important;
+}
+
+body.marktextpro-theme-adapted .popover {
+  overflow: hidden;
+}
+
+body.marktextpro-theme-adapted #desktop-app-contents #foldout-container .foldout {
+  border-bottom-left-radius: 12px;
+  border-bottom-right-radius: 12px;
+  overflow: hidden;
 }
 
 body.marktextpro-theme-adapted .panel,
 body.marktextpro-theme-adapted .toolbar {
-  border-color: ${border};
+  border-color: ${hairlineBorder};
 }
 
 body.marktextpro-theme-adapted ::selection {
@@ -324,14 +494,14 @@ body.marktextpro-theme-adapted ::selection {
 body.marktextpro-theme-adapted #app-menu-bar {
   position: fixed;
   z-index: 16;
-  left: 10px;
-  top: 72px;
+  left: 5px;
+  top: ${isMac ? '8px' : '12px'};
   bottom: auto;
-  width: 35px;
+  width: 34px;
   height: auto;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 4px;
   align-items: center;
   overflow: visible;
   -webkit-app-region: no-drag;
@@ -358,9 +528,10 @@ body.marktextpro-theme-adapted #app-menu-bar .toolbar-button > button {
   justify-content: center;
   padding: 0 !important;
   border: 0;
-  border-radius: 6px;
+  border-radius: 9px;
   color: ${textSecondary};
   background: transparent;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 body.marktextpro-theme-adapted #app-menu-bar .toolbar-button > button > :not(.marktextpro-menu-button-icon) {
@@ -371,7 +542,7 @@ body.marktextpro-theme-adapted #app-menu-bar .toolbar-button > button:hover,
 body.marktextpro-theme-adapted #app-menu-bar .toolbar-button > button:focus,
 body.marktextpro-theme-adapted #app-menu-bar .toolbar-dropdown.open > .toolbar-button > button {
   color: ${accent};
-  background: ${hover};
+  background: ${railHoverBg};
 }
 
 body.marktextpro-theme-adapted #app-menu-bar .toolbar-button .menu-item {
@@ -426,7 +597,7 @@ body.marktextpro-theme-adapted #app-menu-bar #foldout-container .overlay {
 body.marktextpro-theme-adapted #app-menu-bar #foldout-container .foldout .menu-pane {
   pointer-events: auto;
   border: 1px solid ${border};
-  border-radius: 8px;
+  border-radius: 12px;
   box-shadow: 0 12px 36px ${payload.isDark ? 'rgba(0, 0, 0, 0.36)' : 'rgba(27, 31, 36, 0.16)'};
 }
 
@@ -488,12 +659,12 @@ body.marktextpro-theme-adapted .marktextpro-desktop-action svg * {
 
 .marktextpro-desktop-actions {
   position: fixed;
-  left: 10px;
+  left: 5px;
   bottom: 10px;
   z-index: 16;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 4px;
   pointer-events: auto;
 }
 
@@ -503,7 +674,7 @@ body.marktextpro-theme-adapted .marktextpro-desktop-action svg * {
   width: 22px;
   height: 1px;
   margin: 0 auto 3px auto;
-  background: ${border};
+  background: ${hairlineBorder};
   opacity: 0.75;
 }
 
@@ -515,7 +686,7 @@ body.marktextpro-theme-adapted .marktextpro-desktop-action svg * {
   justify-content: center;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: 9px;
   color: ${textSecondary};
   background: transparent;
   cursor: pointer !important;
@@ -525,8 +696,8 @@ body.marktextpro-theme-adapted .marktextpro-desktop-action svg * {
 
 .marktextpro-desktop-action:hover {
   color: ${accent};
-  background: ${hover};
-  border-color: ${border};
+  background: ${railHoverBg};
+  border-color: transparent;
 }
 
 .marktextpro-desktop-action[data-locale-key="note"] {
