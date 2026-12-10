@@ -974,6 +974,7 @@ onBeforeUnmount(() => {
 }
 
 .editor-tab-scroll-button {
+  -webkit-app-region: no-drag;
   width: 24px;
   height: 24px;
   margin: 0 auto;
@@ -981,7 +982,7 @@ onBeforeUnmount(() => {
   border: none;
   border-radius: 7px;
   background: transparent;
-  color: var(--editorColor50);
+  color: var(--editorColor60);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -999,6 +1000,7 @@ onBeforeUnmount(() => {
 }
 
 .editor-tab-new-button {
+  -webkit-app-region: no-drag;
   grid-column: 3;
   width: 24px;
   height: 24px;
@@ -1007,7 +1009,7 @@ onBeforeUnmount(() => {
   border: none;
   border-radius: 7px;
   background: transparent;
-  color: var(--editorColor50);
+  color: var(--editorColor80);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1018,7 +1020,7 @@ onBeforeUnmount(() => {
 
 .editor-tab-scroll-button:hover:not(:disabled),
 .editor-tab-new-button:hover {
-  color: var(--editorColor80);
+  color: var(--editorColor);
   background: color-mix(in srgb, var(--editorColor) 7%, transparent);
 }
 

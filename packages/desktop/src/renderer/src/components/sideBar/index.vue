@@ -92,7 +92,7 @@ const sideBar = ref<HTMLDivElement | null>(null)
 const dragBar = ref<HTMLDivElement | null>(null)
 
 const openedFiles = ref<TabDescriptor[]>([])
-const sideBarViewWidth = ref(280)
+const sideBarViewWidth = ref(310)
 
 const { rightColumn, showSideBar, sideBarWidth } = storeToRefs(layoutStore)
 
@@ -102,7 +102,7 @@ const { tabs } = storeToRefs(editorStore)
 const finalSideBarWidth = computed<number>(() => {
   if (!showSideBar.value) return 0
   if (rightColumn.value === '') return 45
-  return sideBarViewWidth.value < 252 ? 252 : sideBarViewWidth.value
+  return sideBarViewWidth.value < 310 ? 310 : sideBarViewWidth.value
 })
 
 onMounted(() => {
@@ -118,7 +118,7 @@ onMounted(() => {
     const mouseUpHandler = (): void => {
       document.removeEventListener('mousemove', mouseMoveHandler, false)
       document.removeEventListener('mouseup', mouseUpHandler, false)
-      layoutStore.CHANGE_SIDE_BAR_WIDTH(currentSideBarWidth < 252 ? 252 : currentSideBarWidth)
+      layoutStore.CHANGE_SIDE_BAR_WIDTH(currentSideBarWidth < 310 ? 310 : currentSideBarWidth)
     }
 
     const mouseMoveHandler = (event: MouseEvent): void => {
@@ -289,9 +289,9 @@ const handleLeftBottomClick = (name: string): void => {
   display: flex;
   flex-shrink: 0;
   flex-grow: 0;
-  width: 280px;
+  width: 310px;
   height: 100%;
-  min-width: 252px;
+  min-width: 310px;
   position: relative;
   color: var(--sideBarColor);
   user-select: none;

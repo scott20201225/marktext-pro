@@ -15,7 +15,7 @@ interface SetLayoutOptions {
 
 const normalizeSideBarWidth = (width: unknown): number => {
   const numericWidth = Number(width)
-  return Number.isFinite(numericWidth) ? Math.max(numericWidth, 252) : 280
+  return Number.isFinite(numericWidth) ? Math.max(numericWidth, 310) : 310
 }
 
 interface BufferedLayout {

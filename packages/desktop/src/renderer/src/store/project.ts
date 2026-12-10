@@ -212,7 +212,12 @@ export const useProjectStore = defineStore('project', () => {
         editorStore.SET_SAVE_STATUS_WHEN_REMOVE(change)
         break
       case 'addDir':
-        addDirectory(projectTree.value!, change)
+        addDirectory(
+          projectTree.value!,
+          change as Parameters<typeof addDirectory>[1],
+          String(preferencesStore.fileSortBy),
+          String(preferencesStore.fileSortOrder)
+        )
         break
       case 'unlinkDir':
         unlinkDirectory(projectTree.value!, change)
