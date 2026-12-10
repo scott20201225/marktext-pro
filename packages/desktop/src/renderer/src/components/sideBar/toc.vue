@@ -5,16 +5,6 @@
   >
     <div class="title">
       <span>{{ t('sideBar.toc.title') }}</span>
-      <button
-        class="document-toc-close"
-        type="button"
-        :title="t('sideBar.icons.toc')"
-        @click="emit('close')"
-      >
-        <el-icon :size="18">
-          <DArrowLeft />
-        </el-icon>
-      </button>
     </div>
     <el-tree
       v-if="keyedToc.length"
@@ -40,10 +30,9 @@ import { deriveKeyedToc, type KeyedTocNode } from '@/util/tocKeys'
 import bus from '../../bus'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
-import { ArrowRight, DArrowLeft } from '@element-plus/icons-vue'
+import { ArrowRight } from '@element-plus/icons-vue'
 
 const { t } = useI18n()
-const emit = defineEmits<{ close: [] }>()
 
 const editorStore = useEditorStore()
 const preferencesStore = usePreferencesStore()
@@ -139,9 +128,10 @@ body.dark .document-toc {
   justify-content: space-between;
   color: var(--toc-text-color, var(--tree-text-color, #333333));
   font-weight: 600;
-  font-size: 15px;
+  font-size: 13px;
+  letter-spacing: 0.01em;
   margin: 0;
-  padding: 16px 16px 10px;
+  padding: 14px 14px 8px;
 }
 
 body.dark .document-toc .title {
@@ -156,10 +146,11 @@ body.dark .document-toc .title {
   align-items: center;
   justify-content: center;
   border: 0;
-  border-radius: 4px;
+  border-radius: 6px;
   background: transparent;
   color: var(--toc-icon-color, var(--tree-icon-color, #666666));
   cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
 }
 
 body.dark .document-toc-close {
@@ -176,7 +167,7 @@ body.dark .document-toc-close:hover {
 }
 
 .document-toc .el-tree-node {
-  margin-top: 8px;
+  margin-top: 4px;
 }
 
 .document-toc .el-tree {
@@ -193,7 +184,9 @@ body.dark .document-toc .el-tree {
 }
 
 .document-toc .el-tree-node__content {
-  border-radius: 4px;
+  border-radius: 6px;
+  padding-right: 6px;
+  transition: background-color 0.14s ease;
 }
 
 .document-toc .el-tree-node__label {

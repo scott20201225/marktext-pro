@@ -324,7 +324,7 @@ onBeforeUnmount(() => {
 .normal-code-container {
   position: relative;
   width: 100%;
-  height: calc(100vh - var(--titleBarHeight) - 28px);
+  height: 100%;
   box-sizing: border-box;
   overflow: hidden;
   background: var(--editorBgColor);

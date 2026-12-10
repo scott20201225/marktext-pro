@@ -29,6 +29,7 @@ const newFile = () => {
 .recent-files-projects {
   background: var(--editorBgColor);
   flex: 1;
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: space-around;
@@ -36,7 +37,7 @@ const newFile = () => {
     display: flex;
     flex-direction: column;
     align-items: center;
-    color: var(--editorColor);
+    color: var(--editorColor50);
     & .el-button {
       margin-top: 20px;
     }

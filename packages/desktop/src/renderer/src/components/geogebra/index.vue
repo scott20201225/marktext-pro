@@ -24,7 +24,8 @@ let resizeObserver: ResizeObserver | null = null
 const getBounds = (): DrawioBounds | null => {
   const rect = surfaceRef.value?.getBoundingClientRect()
   if (!rect) return null
-  const top = Math.max(0, rect.top)
+  const titleBarBottom = document.querySelector<HTMLElement>('.title-bar')?.getBoundingClientRect().bottom ?? 0
+  const top = Math.max(titleBarBottom, rect.top)
   // BrowserView bounds are native content coordinates, while the DOM reports
   // CSS pixels. Keep GeoGebra aligned with Draw.io when the app is zoomed.
   const zoomFactor = window.electron.webFrame.getZoomFactor()
@@ -32,7 +33,7 @@ const getBounds = (): DrawioBounds | null => {
     x: rect.left * zoomFactor,
     y: top * zoomFactor,
     width: Math.max(1, rect.width) * zoomFactor,
-    height: Math.max(1, rect.height) * zoomFactor
+    height: Math.max(1, rect.bottom - top) * zoomFactor
   }
 }
 
@@ -135,12 +136,10 @@ onBeforeUnmount(() => {
 <style scoped>
 .geogebra-surface {
   position: absolute;
-  top: calc(var(--titleBarHeight) + 28px);
-  right: 0;
-  bottom: 0;
-  left: 0;
+  inset: 0;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
   background: var(--editorBgColor);
 }
 </style>

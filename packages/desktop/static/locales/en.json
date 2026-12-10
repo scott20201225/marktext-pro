@@ -310,7 +310,9 @@
       "mindMapFishbone": "Fishbone"
     },
     "toc": {
-      "title": "Table Of Contents"
+      "title": "Table Of Contents",
+      "rightDynamic": "Right Dynamic Outline",
+      "leftFixed": "Left Fixed Outline"
     },
     "icons": {
       "files": "Files",

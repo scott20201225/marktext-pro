@@ -310,7 +310,9 @@
       "mindMapFishbone": "鱼骨图"
     },
     "toc": {
-      "title": "目录"
+      "title": "目录",
+      "rightDynamic": "右侧动态目录",
+      "leftFixed": "左侧固定目录"
     },
     "icons": {
       "files": "文件",

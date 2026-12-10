@@ -49,13 +49,17 @@ const removeFileInTab = (file: TabDescriptor): void => {
 <style scoped>
 .opened-file {
   display: flex;
+  align-items: center;
   user-select: none;
   height: 28px;
   line-height: 28px;
-  padding-left: 35px;
+  margin: 1px 6px;
+  padding: 0 10px 0 30px;
+  border-radius: 7px;
   position: relative;
   color: var(--tree-text-color, var(--sideBarTitleColor));
   cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
   & > .close-icon {
     display: none;
     position: absolute;
@@ -71,7 +75,7 @@ const removeFileInTab = (file: TabDescriptor): void => {
     display: inline-flex;
   }
   &:hover {
-    background: var(--sideBarItemHoverBgColor);
+    background: color-mix(in srgb, var(--editorColor) 5.5%, transparent);
     color: var(--tree-text-color, var(--sideBarTitleColor));
   }
   & > span {
@@ -82,15 +86,16 @@ const removeFileInTab = (file: TabDescriptor): void => {
   }
 }
 .opened-file.active {
+  background: color-mix(in srgb, var(--themeColor) 13%, transparent);
   color: var(--themeColor);
   font-weight: 500;
 }
 .unsaved.opened-file::before {
   content: '';
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: var(--highlightThemeColor);
+  background: #e6a23c;
   position: absolute;
   top: 11px;
   left: 12px;

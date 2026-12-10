@@ -465,14 +465,17 @@ onMounted(() => {
 
 .opened-files > .title,
 .project-tree > .title {
-  height: 30px;
-  line-height: 30px;
-  font-size: 14px;
+  height: 34px;
+  line-height: 34px;
+  padding: 0 8px 0 12px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
   color: var(--tree-text-color);
+  border-bottom: 1px solid color-mix(in srgb, var(--editorColor) 6%, transparent);
 }
 
 .opened-files .title {
-  padding-right: 15px;
   display: flex;
   align-items: center;
 }
@@ -522,20 +525,20 @@ onMounted(() => {
 }
 
 .project-tree > .title {
-  padding-right: 15px;
   display: flex;
   align-items: center;
   color: var(--tree-text-color);
   cursor: default;
   user-select: none;
+  transition: background-color 0.14s ease;
 }
 
 .project-tree > .title:hover {
-  background: var(--sideBarItemHoverBgColor);
+  background: color-mix(in srgb, var(--editorColor) 4%, transparent);
 }
 
 .project-tree > .title.active {
-  background: var(--sideBarItemHoverBgColor);
+  background: color-mix(in srgb, var(--themeColor) 10%, transparent);
   color: var(--themeColor);
 }
 
@@ -554,17 +557,26 @@ onMounted(() => {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: none;
-  border-radius: 4px;
+  border-radius: 6px;
   background: transparent;
   color: var(--tree-icon-color);
   cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.14s ease, background-color 0.14s ease, color 0.14s ease;
 }
+
+.project-tree > .title:hover .tree-action-button,
+.project-tree > .title.active .tree-action-button,
+.tree-action-button:focus-visible {
+  opacity: 1;
+}
+
 .tree-action-button:hover {
-  background: var(--sideBarItemHoverBgColor);
+  background: color-mix(in srgb, var(--editorColor) 7%, transparent);
   color: var(--tree-text-color);
 }
 

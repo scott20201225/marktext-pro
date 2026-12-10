@@ -6,8 +6,8 @@
     popper-class="editor-document-tooltip"
   >
     <button
-      class="document-editor-control"
-      :class="{ active: showHeadingNumbers }"
+      class="titlebar-quick-button"
+      :class="{ 'is-active': showHeadingNumbers }"
       type="button"
       :aria-label="t('sideBar.icons.headingNumbering')"
       :aria-pressed="showHeadingNumbers"
@@ -27,8 +27,8 @@
     popper-class="editor-document-tooltip"
   >
     <button
-      class="document-editor-control"
-      :class="{ active: includesTopLevel }"
+      class="titlebar-quick-button"
+      :class="{ 'is-active': includesTopLevel }"
       type="button"
       :aria-label="t('sideBar.icons.headingNumberingIncludeTopLevel')"
       :aria-pressed="includesTopLevel"
