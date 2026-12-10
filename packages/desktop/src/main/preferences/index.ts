@@ -124,6 +124,15 @@ class Preference extends TypedEmitter<PreferenceEvents> {
         userSetting.darkModeTheme = normalizedDarkTheme
         normalizedExistingValues = true
       }
+      // Migrate legacy per-editor frosted setting to the unified global frostedGlass key.
+      if (
+        typeof userSetting.editorFrostedGlass === 'boolean' &&
+        !Object.hasOwn(userSetting, 'frostedGlass')
+      ) {
+        userSetting.frostedGlass = userSetting.editorFrostedGlass
+        normalizedExistingValues = true
+      }
+
       // Update outdated settings
       const requiresUpdate = !hasSameKeys(defaultSettings, userSetting)
       const userSettingKeys = Object.keys(userSetting)
@@ -174,6 +183,9 @@ class Preference extends TypedEmitter<PreferenceEvents> {
   }
 
   setItem(key: string, value: unknown): void {
+    if (key === 'editorFrostedGlass') {
+      key = 'frostedGlass'
+    }
     if (key === 'language') {
       value = this._normalizeLanguage(value)
     } else if (key === 'theme') {

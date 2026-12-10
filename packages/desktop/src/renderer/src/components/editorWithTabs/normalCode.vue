@@ -353,6 +353,10 @@ onBeforeUnmount(() => {
   border-right: 1px solid var(--borderColor, #e0e0e0);
   background-color: color-mix(in srgb, var(--sideBarBgColor) 28%, transparent) !important;
 }
+
+:global(body.frosted-opaque) .normal-code-container .CodeMirror-gutters {
+  background-color: var(--sideBarBgColor) !important;
+}
 .normal-code-container .CodeMirror-linenumber {
   color: var(--editorColor30, #999);
   padding: 0 8px 0 5px;
