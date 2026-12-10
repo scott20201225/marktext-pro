@@ -323,11 +323,15 @@ onBeforeUnmount(() => {
 <style>
 .normal-code-container {
   position: relative;
-  width: 100%;
+  width: calc(100% - 8px);
   height: 100%;
+  margin: 0 8px 0 0;
   box-sizing: border-box;
   overflow: hidden;
-  background: var(--editorBgColor);
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--editorColor) 8%, transparent);
+  background: var(--editor-card-bg);
+  box-shadow: 0 0 0 40px var(--editor-surround-bg);
 }
 .normal-code-editor {
   width: 100%;
@@ -338,12 +342,16 @@ onBeforeUnmount(() => {
   font-family: var(--editorFontFamily, 'Fira Code', 'DejaVu Sans Mono', Menlo, Consolas, 'Liberation Mono', Monaco, 'Lucida Console', monospace);
   font-size: var(--editorFontSize, 14px);
   line-height: var(--editorLineHeight, 1.6);
-  background: transparent;
+  background: transparent !important;
   color: var(--editorColor);
+}
+.normal-code-container .CodeMirror-scroll,
+.normal-code-container .CodeMirror-sizer {
+  background: transparent !important;
 }
 .normal-code-container .CodeMirror-gutters {
   border-right: 1px solid var(--borderColor, #e0e0e0);
-  background-color: var(--itemBgColor, #f7f7f7);
+  background-color: color-mix(in srgb, var(--sideBarBgColor) 28%, transparent) !important;
 }
 .normal-code-container .CodeMirror-linenumber {
   color: var(--editorColor30, #999);

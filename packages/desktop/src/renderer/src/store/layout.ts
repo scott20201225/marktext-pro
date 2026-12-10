@@ -15,7 +15,7 @@ interface SetLayoutOptions {
 
 const normalizeSideBarWidth = (width: unknown): number => {
   const numericWidth = Number(width)
-  return Number.isFinite(numericWidth) ? Math.max(numericWidth, 220) : 280
+  return Number.isFinite(numericWidth) ? Math.max(numericWidth, 252) : 280
 }
 
 interface BufferedLayout {
@@ -44,6 +44,7 @@ const initialDocumentTocVisible = localStorage.getItem('document-toc-visible') =
 
 export const useLayoutStore = defineStore('layout', () => {
   const rightColumn = ref<string>('files')
+  const lastActiveRightColumn = ref<string>('files')
   const showSideBar = ref(true)
   const sideBarWidth = ref<number>(initialSideBarWidth)
   const showDocumentToc = ref<boolean>(initialDocumentTocVisible)
@@ -65,7 +66,11 @@ export const useLayoutStore = defineStore('layout', () => {
     // each known field as-is (no normalization here; SET_SIDE_BAR_WIDTH owns
     // sideBarWidth's normalization), and skip unknown keys silently.
     if (layout.rightColumn !== undefined) {
-      rightColumn.value = layout.rightColumn === 'toc' ? 'files' : layout.rightColumn
+      const nextRightColumn = layout.rightColumn === 'toc' ? 'files' : layout.rightColumn
+      if (nextRightColumn) {
+        lastActiveRightColumn.value = nextRightColumn
+      }
+      rightColumn.value = nextRightColumn
     }
     if (layout.sideBarWidth !== undefined) sideBarWidth.value = layout.sideBarWidth as number
     if (layout.showDocumentToc !== undefined) showDocumentToc.value = layout.showDocumentToc
@@ -99,6 +104,16 @@ export const useLayoutStore = defineStore('layout', () => {
 
   function TOGGLE_LAYOUT_ENTRY(entryName: string): void {
     if (entryName === 'toc') TOGGLE_DOCUMENT_TOC()
+    else if (entryName === 'sideBar') TOGGLE_SIDE_BAR()
+  }
+
+  function TOGGLE_SIDE_BAR(): void {
+    if (rightColumn.value) {
+      lastActiveRightColumn.value = rightColumn.value
+      SET_LAYOUT({ rightColumn: '' })
+    } else {
+      SET_LAYOUT({ rightColumn: lastActiveRightColumn.value || 'files' })
+    }
   }
 
   function SET_SIDE_BAR_WIDTH(
@@ -166,6 +181,7 @@ export const useLayoutStore = defineStore('layout', () => {
     LISTEN_FOR_LAYOUT,
     DISPATCH_LAYOUT_MENU_ITEMS,
     CHANGE_SIDE_BAR_WIDTH,
-    TOGGLE_DOCUMENT_TOC
+    TOGGLE_DOCUMENT_TOC,
+    TOGGLE_SIDE_BAR
   }
 })

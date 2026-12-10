@@ -3,6 +3,7 @@
     v-show="showSideBar"
     ref="sideBar"
     class="side-bar"
+    :class="{ 'is-osx': isOsx }"
     :style="[!rightColumn ? { 'min-width': '45px' } : {}, { width: `${finalSideBarWidth}px` }]"
   >
     <div class="left-column">
@@ -80,6 +81,7 @@ import SideBarLanShare from './lanShare.vue'
 import SideBarMarkShare from './markShare.vue'
 import { storeToRefs } from 'pinia'
 import bus from '@/bus'
+import { isOsx } from '@/util'
 import type { TabDescriptor } from './types'
 
 const layoutStore = useLayoutStore()
@@ -100,7 +102,7 @@ const { tabs } = storeToRefs(editorStore)
 const finalSideBarWidth = computed<number>(() => {
   if (!showSideBar.value) return 0
   if (rightColumn.value === '') return 45
-  return sideBarViewWidth.value < 220 ? 220 : sideBarViewWidth.value
+  return sideBarViewWidth.value < 252 ? 252 : sideBarViewWidth.value
 })
 
 onMounted(() => {
@@ -116,7 +118,7 @@ onMounted(() => {
     const mouseUpHandler = (): void => {
       document.removeEventListener('mousemove', mouseMoveHandler, false)
       document.removeEventListener('mouseup', mouseUpHandler, false)
-      layoutStore.CHANGE_SIDE_BAR_WIDTH(currentSideBarWidth < 220 ? 220 : currentSideBarWidth)
+      layoutStore.CHANGE_SIDE_BAR_WIDTH(currentSideBarWidth < 252 ? 252 : currentSideBarWidth)
     }
 
     const mouseMoveHandler = (event: MouseEvent): void => {
@@ -288,13 +290,13 @@ const handleLeftBottomClick = (name: string): void => {
   flex-shrink: 0;
   flex-grow: 0;
   width: 280px;
-  height: 100vh;
-  min-width: 220px;
+  height: 100%;
+  min-width: 252px;
   position: relative;
   color: var(--sideBarColor);
   user-select: none;
   background: color-mix(in srgb, var(--sideBarBgColor) 74%, transparent) !important;
-  border-right: 1px solid color-mix(in srgb, var(--editorColor) 6%, transparent) !important;
+  border-right: none !important;
 }
 
 .side-bar .left-column svg {
@@ -307,9 +309,24 @@ const handleLeftBottomClick = (name: string): void => {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 42px 0 10px;
+  padding: 2px 0 10px;
   box-sizing: border-box;
-  border-right: 1px solid color-mix(in srgb, var(--editorColor) 6%, transparent);
+  border-right: none;
+}
+
+.side-bar .right-column {
+  height: 100%;
+  padding: 0 8px 8px 2px;
+  box-sizing: border-box;
+}
+
+.side-bar :deep(.tree-view > .title),
+.side-bar :deep(.title-spacer) {
+  display: none;
+}
+
+.side-bar :deep(.side-bar-search .search-wrapper) {
+  margin-top: 10px;
 }
 
 .left-column > ul {

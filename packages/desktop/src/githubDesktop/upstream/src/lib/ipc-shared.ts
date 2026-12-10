@@ -101,6 +101,7 @@ export type RequestChannels = {
   'marktextpro-theme-updated': (payload: {
     theme: string
     isDark: boolean
+    frostedGlass?: boolean
     colors: Record<string, string>
   }) => void
   'marktextpro-locale-updated': (payload: {

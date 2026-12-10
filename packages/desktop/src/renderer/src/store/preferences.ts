@@ -92,6 +92,7 @@ export interface PreferencesState {
   lightModeTheme: string
   darkModeTheme: string
   customCss: string
+  editorFrostedGlass: boolean
 
   // ----- Spellchecker -----
   spellcheckerEnabled: boolean
@@ -196,6 +197,7 @@ export const usePreferencesStore = defineStore('preferences', {
     lightModeTheme: 'light',
     darkModeTheme: 'dark',
     customCss: '',
+    editorFrostedGlass: true,
 
     spellcheckerEnabled: false,
     spellcheckerNoUnderline: false,

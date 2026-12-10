@@ -472,7 +472,7 @@ onMounted(() => {
   font-weight: 600;
   letter-spacing: 0.01em;
   color: var(--tree-text-color);
-  border-bottom: 1px solid color-mix(in srgb, var(--editorColor) 6%, transparent);
+  border-bottom: none;
 }
 
 .opened-files .title {
@@ -503,6 +503,12 @@ onMounted(() => {
 .opened-files {
   display: flex;
   flex-direction: column;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--editorColor) 10%, transparent);
+  background: color-mix(in srgb, var(--editorBgColor) 28%, transparent);
+  overflow: hidden;
+  box-sizing: border-box;
 }
 .default-cursor {
   cursor: pointer;
@@ -522,6 +528,10 @@ onMounted(() => {
   flex-direction: column;
   overflow: auto;
   flex: 1;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--editorColor) 10%, transparent);
+  background: color-mix(in srgb, var(--editorBgColor) 28%, transparent);
+  box-sizing: border-box;
 }
 
 .project-tree > .title {
@@ -538,7 +548,7 @@ onMounted(() => {
 }
 
 .project-tree > .title.active {
-  background: color-mix(in srgb, var(--themeColor) 10%, transparent);
+  background: transparent;
   color: var(--themeColor);
 }
 
@@ -569,8 +579,7 @@ onMounted(() => {
   transition: opacity 0.14s ease, background-color 0.14s ease, color 0.14s ease;
 }
 
-.project-tree > .title:hover .tree-action-button,
-.project-tree > .title.active .tree-action-button,
+.project-tree:hover .tree-action-button,
 .tree-action-button:focus-visible {
   opacity: 1;
 }
@@ -614,6 +623,10 @@ onMounted(() => {
   justify-content: space-around;
   align-items: center;
   padding-bottom: 100px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--editorColor) 10%, transparent);
+  background: color-mix(in srgb, var(--editorBgColor) 28%, transparent);
+  box-sizing: border-box;
 }
 
 .open-project .centered-group {

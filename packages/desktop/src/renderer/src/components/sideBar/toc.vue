@@ -110,7 +110,7 @@ body.dark {
   list-style: none;
   display: flex;
   flex-direction: column;
-  background: var(--editorBgColor);
+  background: transparent;
   color: var(--toc-text-color, var(--tree-text-color, #333333));
   --el-tree-text-color: var(--toc-text-color, var(--tree-text-color, #333333));
   --el-tree-expand-icon-color: var(--toc-icon-color, var(--tree-icon-color, #666666));
