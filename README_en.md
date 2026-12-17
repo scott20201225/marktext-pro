@@ -4,7 +4,7 @@
 
 <div align="center">
   <strong>Local Open-Filesystem Document Editor (with Built-in Multimodal Workbench)</strong><br>
-  Preserve authentic free-folder organization and directly edit code repositories, real directory trees, and standalone external files on disk; natively open Markdown, Draw.io diagrams, GeoGebra math models, MindMaps, and PDF annotations on the right. Includes an encrypted KDBX vault with TOTP 2FA, vault-backed SSH/SFTP direct connect (auto-2FA login) & ZMODEM transfer, LAN Share / MarkShare local transfers, global screenshot pinning, clipboard history, and seamless Git version sync.<br>
+  Preserve authentic free-folder organization and directly edit code repositories, real directory trees, and standalone external files on disk; natively open Markdown, Draw.io diagrams, MindMaps, and PDF annotations on the right. Includes an encrypted KDBX vault with TOTP 2FA, vault-backed SSH/SFTP direct connect (auto-2FA login) & ZMODEM transfer, LAN Share / MarkShare local transfers, global screenshot pinning, clipboard history, and seamless Git version sync.<br>
   <sub>Linux · macOS · Windows (Core creation & encryption engines work 100% offline)</sub>
 </div>
 
@@ -53,7 +53,7 @@
 
 ## Feature Showcase
 
-A complete overview covering local open-filesystem docs, Markdown & enhanced tables, Draw.io diagrams, MindMaps, Git workflows, GeoGebra modeling, KDBX keystores (2FA/SSH), multi-workspace switching & migration, screenshot pinning, clipboard history, LAN Share / MarkShare P2P transfer, and in-place PDF annotation:
+A complete overview covering local open-filesystem docs, Markdown & enhanced tables, Draw.io diagrams, MindMaps, Git workflows, KDBX keystores (2FA/SSH), multi-workspace switching & migration, screenshot pinning, clipboard history, LAN Share / MarkShare P2P transfer, and in-place PDF annotation:
 
 <p align="center">
   <img src="docs/assets/screenshots/feature-showcase.gif" alt="MarkTextPro Feature Showcase" width="100%">
@@ -98,7 +98,6 @@ Read and write open formats directly inside real folders or external disk paths 
 | --- | --- | --- |
 | **Markdown** (`.md`) | WYSIWYG editing with LaTeX math, Mermaid diagrams & charts, 5 Callout styles, quick insert palette, bulk task editing & enhanced table toolkit | Local images auto-saved to relative `Attachments/`; two-way Excel table interop |
 | **Draw.io** (`.drawio`) | Offline diagrams.net editor for architecture, flowcharts, UML, ER & network topologies with multi-tab state & auto-save | Export to `PNG`, `JPEG`, `SVG`, `PDF`, `HTML`, `XML` |
-| **GeoGebra** (`.ggb`) | Official 6-in-1 suite: Graphing, Geometry, 3D Calculator, CAS, Probability & Scientific Calculator | Embedded media inside `.ggb`; export `.ggb`, `.png`, `.svg`, `.pdf`, `.stl` (3D print) & print |
 | **MindMap** (`.smm`) | 6 layouts (Mind Map, Logic, Organization, Catalog, Timeline, Fishbone); LaTeX, stickers, links, summaries, frames, synced outline & shortcut panel | Import `.xmind` / `.md` / `.smm` / `.json` / `.mind` (created & opened in current folder); export `PNG`, `SVG`, `PDF`, `Markdown`, `JSON` & print |
 | **PDF Reader & Annotator** (`.pdf`) | Mozilla PDF.js engine: outline, thumbnails, full-text search, rotation & adaptive dark/light themes; highlights, underline/strikethrough, freehand ink, text notes, stamps & signatures | Silent in-place overwrite via `Cmd+S / Ctrl+S` with dirty-state sync |
 | **Plain Text & Config** | Fast viewing, lightweight editing & in-place saving for `.txt`, `.json`, and project config files | Direct local disk read/write |
@@ -117,7 +116,7 @@ Powered by [KDBXWeb](https://github.com/keeweb/kdbxweb) and an integrated termin
 - **MarkShare P2P Direct Transfer**: Automatic LAN peer discovery with **drag-and-drop radar overlay** and multi-device context-menu push (X25519 + AES-256-GCM + SAS verification), interoperable between `MarkTextPro` and `MarkNotePro`.
 - **Multi-Workspace Switch & Migration**: Switch workspaces smoothly with built-in **auto-merge prompts** and **manual conflict resolution**.
 - **Screenshot, Screen Pinning & Clipboard History**: Global hotkey capture, always-on-top screen pins, and searchable local clipboard history.
-- **Standalone & Multi-Tab Editing**: Open external `.md / .drawio / .ggb / .smm / .kdbx / .pdf / .txt / .json` files directly and keep multiple heterogeneous editors alive across tabs.
+- **Standalone & Multi-Tab Editing**: Open external `.md / .drawio / .smm / .kdbx / .pdf / .txt / .json` files directly and keep multiple heterogeneous editors alive across tabs.
 
 ## File Workspace & Git Integration
 
@@ -126,7 +125,7 @@ MarkTextPro pairs an integrated Git workspace (inspired by GitHub Desktop) direc
 ```mermaid
 flowchart LR
   subgraph Workspace["Real File System Workspace"]
-    Root["Workspace Root"] --> Folder["Any Subfolder"] --> Files[".md / .drawio / .ggb / .smm / .kdbx / .pdf / Source Code"]
+    Root["Workspace Root"] --> Folder["Any Subfolder"] --> Files[".md / .drawio / .smm / .kdbx / .pdf / Source Code"]
     Root -. "Auto-Hidden" .-> Hidden[".git / .idea / .vscode / .vs / .claude / .codex / node_modules"]
   end
 
@@ -173,7 +172,6 @@ Licensed under the **[MarkTextPro Non-Commercial Use and Commercial Authorizatio
 <summary>Third-Party Open-Source Component Licenses (8 Components)</summary>
 
 - **draw.io (diagrams.net)**: [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) (`Copyright (c) 2005-present JGraph Ltd`)
-- **GeoGebra**: [GeoGebra License](https://www.geogebra.org/license) (Source under **GPLv3**; binaries, docs, and language assets under **GeoGebra Non-Commercial License Agreement / CC BY-NC-SA 3.0**, free for non-commercial use only)
 - **simple-mind-map**: [MIT License](https://github.com/wanglin2/mind-map/blob/main/LICENSE) (`Copyright (c) 2021-2023 The MindMap Team / wanglin2`)
 - **KDBXWeb**: [MIT License](https://github.com/keeweb/kdbxweb/blob/master/LICENSE) (`Copyright (C) 2021-2025 Antelle`)
 - **PDF.js**: [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) (`Copyright 2024 Mozilla Foundation`)

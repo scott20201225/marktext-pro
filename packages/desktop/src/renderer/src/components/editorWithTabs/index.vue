@@ -83,8 +83,7 @@ const updateContentWidth = () => {
 const hasMarkdownFile = computed(
   () =>
     Boolean(currentFile.value?.id) &&
-    !currentFile.value?.isDrawing &&
-    !currentFile.value?.isGeoGebra
+    !currentFile.value?.isDrawing
 )
 
 const adaptiveEditorStyle = computed(() => {

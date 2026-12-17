@@ -29,7 +29,6 @@ const EVENT_NAME = {
 const isDrawioFile = (pathname: string): boolean =>
   path.extname(pathname).toLowerCase() === '.drawio'
 
-const isGeoGebraFile = (pathname: string): boolean => path.extname(pathname).toLowerCase() === '.ggb'
 
 const isMindMapFile = (pathname: string): boolean => path.extname(pathname).toLowerCase() === '.smm'
 const isKdbxFile = (pathname: string): boolean => path.extname(pathname).toLowerCase() === '.kdbx'
@@ -69,7 +68,6 @@ const add = async(
   const isCode = isCodeOrTextFilePath(pathname)
   const isMarkdown = !isCode && hasMarkdownExtension(pathname)
   const isDrawing = isDrawioFile(pathname)
-  const isGeoGebra = isGeoGebraFile(pathname)
   const isMindMap = isMindMapFile(pathname)
   const isKdbx = isKdbxFile(pathname)
   const isPdf = isPdfFile(pathname)
@@ -83,7 +81,6 @@ const add = async(
     size: number
     isMarkdown: boolean
     isDrawing: boolean
-    isGeoGebra: boolean
     isMindMap: boolean
     isKdbx: boolean
     isPdf?: boolean
@@ -99,7 +96,6 @@ const add = async(
     size,
     isMarkdown,
     isDrawing,
-    isGeoGebra,
     isMindMap,
     isKdbx,
     isPdf,
@@ -128,7 +124,7 @@ const add = async(
       }
     }
   }
-  if (isMarkdown || isDrawing || isGeoGebra || isMindMap || isKdbx || isPdf || isCode) {
+  if (isMarkdown || isDrawing || isMindMap || isKdbx || isPdf || isCode) {
     win.webContents.send(EVENT_NAME[type], {
       type: 'add',
       change: file
@@ -169,7 +165,6 @@ const change = async(
 
   const isMarkdown = hasMarkdownExtension(pathname)
   const isDrawing = isDrawioFile(pathname)
-  const isGeoGebra = isGeoGebraFile(pathname)
   const isMindMap = isMindMapFile(pathname)
   const isKdbx = isKdbxFile(pathname)
   const isPdf = isPdfFile(pathname)
@@ -194,7 +189,7 @@ const change = async(
         })
       }
     }
-  } else if (isDrawing || isGeoGebra || isMindMap || isKdbx || isPdf) {
+  } else if (isDrawing || isMindMap || isKdbx || isPdf) {
     try {
       const stats = await fsPromises.stat(pathname)
       win.webContents.send('mt::update-object-tree', {
@@ -294,7 +289,6 @@ class Watcher {
         return (
           !hasMarkdownExtension(pathname) &&
           !isDrawioFile(pathname) &&
-          !isGeoGebraFile(pathname) &&
           !isMindMapFile(pathname) &&
           !isKdbxFile(pathname) &&
           !isPdfFile(pathname) &&

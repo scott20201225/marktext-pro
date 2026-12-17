@@ -29,13 +29,10 @@ import type {
   BootstrapEditorConfig,
   IFileState,
   IDrawioState,
-  IGeoGebraState,
   IMindMapState,
   IKdbxState,
   IPdfState,
-  GeoGebraMode,
   UnsavedDrawioFile,
-  UnsavedGeoGebraFile,
   UnsavedMindMapFile,
   UnsavedKdbxFile,
   FileNotification,
@@ -184,7 +181,6 @@ export interface EditorState {
   tabs: IFileState[]
   tabIdToIndex: Record<string, number>
   drawioStates: Record<string, IDrawioState>
-  geogebraStates: Record<string, IGeoGebraState>
   mindMapStates: Record<string, IMindMapState>
   kdbxStates: Record<string, IKdbxState>
   kdbxCountdowns: Record<string, string>
@@ -208,7 +204,6 @@ export const useEditorStore = defineStore('editor', {
     tabs: [],
     tabIdToIndex: {},
     drawioStates: {},
-    geogebraStates: {},
     mindMapStates: {},
     kdbxStates: {},
     kdbxCountdowns: {},
@@ -272,22 +267,6 @@ export const useEditorStore = defineStore('editor', {
                 isSaved: tab.isSaved,
                 isSaving: false
               } satisfies IDrawioState
-            ])
-        )
-        s.geogebraStates = Object.fromEntries(
-          tabs
-            .filter((tab) => tab.isGeoGebra)
-            .map((tab) => [
-              tab.id,
-              {
-                id: tab.id,
-                pathname: tab.pathname,
-                filename: tab.filename,
-                modified: false,
-                isSaved: tab.isSaved,
-                isSaving: false,
-                mode: tab.geoGebraMode ?? 'graphing'
-              } satisfies IGeoGebraState
             ])
         )
         s.mindMapStates = Object.fromEntries(
@@ -651,15 +630,6 @@ export const useEditorStore = defineStore('editor', {
         }
         return
       }
-      if (this.currentFile.isGeoGebra) {
-        if (this.currentFile.pathname) {
-          void window.electron.ipcRenderer.invoke(
-            'mt::geogebra::save-request',
-            this.currentFile.pathname
-          )
-        }
-        return
-      }
       if (this.currentFile.isMindMap) {
         if (this.currentFile.pathname) {
           void window.electron.ipcRenderer.invoke(
@@ -834,8 +804,7 @@ export const useEditorStore = defineStore('editor', {
               .filter(
                 (file) =>
                   !file.isDrawing &&
-                  !file.isGeoGebra &&
-                  !file.isMindMap &&
+                        !file.isMindMap &&
                   !file.isKdbx &&
                   !file.isTerminal &&
                   !file.isSaved
@@ -938,46 +907,6 @@ export const useEditorStore = defineStore('editor', {
       })
     },
 
-    LISTEN_FOR_GEOGEBRA_STATE(): void {
-      window.electron.ipcRenderer.on('mt::geogebra::state', (_, payload) => {
-        if (!payload || typeof payload.filePath !== 'string') return
-        const tab = this.tabs.find(
-          (file) =>
-            file.isGeoGebra && window.fileUtils.isSamePathSync(file.pathname, payload.filePath)
-        )
-        if (!tab) return
-        const state: IGeoGebraState = {
-          id: tab.id,
-          pathname: tab.pathname,
-          filename: tab.filename,
-          modified: payload.modified === true,
-          isSaved: payload.isSaved === true,
-          isSaving: payload.isSaving === true,
-          mode: payload.mode ?? tab.geoGebraMode ?? 'graphing',
-          ...(payload.saveError ? { saveError: payload.saveError } : {}),
-          ...(payload.lastSavedHash ? { lastSavedHash: payload.lastSavedHash } : {})
-        }
-        this.geogebraStates[tab.id] = state
-        tab.isSaved = state.isSaved && !state.modified
-        if (payload.saveError) {
-          notice.notify({
-            title: t('dialog.saveFailure'),
-            message: payload.saveError,
-            type: 'error',
-            time: 20000,
-            showConfirm: false
-          })
-        }
-        if (state.isSaved) {
-          const timer = autoSaveTimers.get(tab.id)
-          if (timer) clearTimeout(timer)
-          autoSaveTimers.delete(tab.id)
-        } else if (state.modified && !state.isSaving) {
-          this.HANDLE_GEOGEBRA_AUTO_SAVE({ id: tab.id, pathname: tab.pathname })
-        }
-        debouncedSendBufferedState()
-      })
-    },
 
     LISTEN_FOR_MINDMAP_STATE(): void {
       window.electron.ipcRenderer.on('mt::mindmap::state', (_, payload) => {
@@ -1214,7 +1143,6 @@ export const useEditorStore = defineStore('editor', {
         .filter(
           (file) =>
             !file.isDrawing &&
-            !file.isGeoGebra &&
             !file.isMindMap &&
             !(file.isSaved && /[^\n]/.test(file.markdown))
         )
@@ -1439,10 +1367,6 @@ export const useEditorStore = defineStore('editor', {
           this.drawioStates[tab.id]!.pathname = nextPathname
           this.drawioStates[tab.id]!.filename = tab.filename
         }
-        if (this.geogebraStates[tab.id]) {
-          this.geogebraStates[tab.id]!.pathname = nextPathname
-          this.geogebraStates[tab.id]!.filename = tab.filename
-        }
         if (this.mindMapStates[tab.id]) {
           this.mindMapStates[tab.id]!.pathname = nextPathname
           this.mindMapStates[tab.id]!.filename = tab.filename
@@ -1496,7 +1420,6 @@ export const useEditorStore = defineStore('editor', {
         if (
           oldCurrentFile &&
           !oldCurrentFile.isDrawing &&
-          !oldCurrentFile.isGeoGebra &&
           !oldCurrentFile.isMindMap &&
           !oldCurrentFile.isKdbx &&
           !oldCurrentFile.isTerminal &&
@@ -1516,7 +1439,6 @@ export const useEditorStore = defineStore('editor', {
 
         if (
           !currentFile.isDrawing &&
-          !currentFile.isGeoGebra &&
           !currentFile.isMindMap &&
           !currentFile.isKdbx &&
           !currentFile.isTerminal &&
@@ -1729,61 +1651,6 @@ export const useEditorStore = defineStore('editor', {
       this.UPDATE_CURRENT_FILE(drawingTab)
     },
 
-    OPEN_GEOGEBRA_TAB({
-      filePath,
-      title,
-      mode = 'graphing'
-    }: {
-      filePath: string
-      title?: string
-      mode?: GeoGebraMode
-    }): void {
-      const existingTab = this.tabs.find((tab) =>
-        window.fileUtils.isSamePathSync(tab.pathname, filePath)
-      )
-      if (existingTab) {
-        existingTab.isGeoGebra = true
-        // The mode emitted after opening is the main process' mode detected
-        // from the actual .ggb archive. It must replace any stale buffered
-        // value so a restart cannot keep presenting a 3D file as 2D.
-        existingTab.geoGebraMode = mode
-        if (!this.geogebraStates[existingTab.id]) {
-          this.geogebraStates[existingTab.id] = {
-            id: existingTab.id,
-            pathname: existingTab.pathname,
-            filename: existingTab.filename,
-            modified: false,
-            isSaved: existingTab.isSaved,
-            isSaving: false,
-            mode
-          }
-        } else {
-          this.geogebraStates[existingTab.id].mode = mode
-        }
-        this.UPDATE_CURRENT_FILE(existingTab)
-        return
-      }
-
-      const tab = createDocumentState({
-        pathname: filePath,
-        filename: title || window.path.basename(filePath),
-        markdown: '',
-        isSaved: true,
-        isGeoGebra: true,
-        geoGebraMode: mode
-      })
-      this.geogebraStates[tab.id] = {
-        id: tab.id,
-        pathname: filePath,
-        filename: title || window.path.basename(filePath),
-        modified: false,
-        isSaved: true,
-        isSaving: false,
-        mode
-      }
-      this.UPDATE_CURRENT_FILE(tab)
-    },
-
     // This events are only used during window creation.
     LISTEN_FOR_BOOTSTRAP_WINDOW(): void {
       const preferencesStore = usePreferencesStore()
@@ -1895,14 +1762,6 @@ export const useEditorStore = defineStore('editor', {
         return
       }
 
-      if (target.isGeoGebra && !target.isSaved) {
-        void window.electron.ipcRenderer
-          .invoke('mt::geogebra::save-request', target.pathname)
-          .catch((error) => console.error('Failed to save GeoGebra tab before closing', error))
-          .finally(() => this.FORCE_CLOSE_TAB(target))
-        return
-      }
-
       if (target.isMindMap && !target.isSaved) {
         void window.electron.ipcRenderer
           .invoke('mt::mindmap::save-request', target.pathname)
@@ -1985,13 +1844,6 @@ export const useEditorStore = defineStore('editor', {
         }
       }
 
-      if (file.isGeoGebra) {
-        delete this.geogebraStates[file.id]
-        if (file.pathname) {
-          void window.electron.ipcRenderer.invoke('mt::geogebra::close-file', file.pathname)
-        }
-      }
-
       if (file.isMindMap) {
         delete this.mindMapStates[file.id]
         if (file.pathname) {
@@ -2027,7 +1879,6 @@ export const useEditorStore = defineStore('editor', {
         if (
           fileState &&
           !fileState.isDrawing &&
-          !fileState.isGeoGebra &&
           !fileState.isMindMap &&
           !fileState.isKdbx &&
           !fileState.isTerminal &&
@@ -2075,13 +1926,6 @@ export const useEditorStore = defineStore('editor', {
           .invoke('mt::drawio::save-request', file.pathname)
           .then(() => this.FORCE_CLOSE_TAB(file))
           .catch((error) => console.error('Failed to save Draw.io tab before closing', error))
-        return
-      }
-      if (file.isGeoGebra) {
-        void window.electron.ipcRenderer
-          .invoke('mt::geogebra::save-request', file.pathname)
-          .then(() => this.FORCE_CLOSE_TAB(file))
-          .catch((error) => console.error('Failed to save GeoGebra tab before closing', error))
         return
       }
       if (file.isMindMap) {
@@ -2151,13 +1995,6 @@ export const useEditorStore = defineStore('editor', {
           }
         }
 
-        if (closed?.isGeoGebra) {
-          delete this.geogebraStates[closed.id]
-          if (pathname) {
-            void window.electron.ipcRenderer.invoke('mt::geogebra::close-file', pathname)
-          }
-        }
-
         if (closed?.isMindMap) {
           delete this.mindMapStates[closed.id]
           if (pathname) {
@@ -2199,7 +2036,6 @@ export const useEditorStore = defineStore('editor', {
         if (
           this.currentFile &&
           !this.currentFile.isDrawing &&
-          !this.currentFile.isGeoGebra &&
           !this.currentFile.isMindMap &&
           !this.currentFile.isKdbx &&
           !this.currentFile.isTerminal &&
@@ -2487,7 +2323,7 @@ export const useEditorStore = defineStore('editor', {
 
     TOGGLE_HEADING_NUMBERING(): void {
       const file = this.currentFile
-      if (!file || file.isDrawing || file.isGeoGebra || file.isMindMap) return
+      if (!file || file.isDrawing || file.isMindMap) return
       file.showHeadingNumbers = !file.showHeadingNumbers
       bus.emit('heading-numbering-display-changed')
       debouncedSendBufferedState()
@@ -2495,7 +2331,7 @@ export const useEditorStore = defineStore('editor', {
 
     TOGGLE_HEADING_NUMBERING_TOP_LEVEL(): void {
       const file = this.currentFile
-      if (!file || file.isDrawing || file.isGeoGebra || file.isMindMap || !file.showHeadingNumbers) return
+      if (!file || file.isDrawing || file.isMindMap || !file.showHeadingNumbers) return
       file.headingNumberingIncludesTopLevel = !file.headingNumberingIncludesTopLevel
       bus.emit('heading-numbering-display-changed')
       debouncedSendBufferedState()
@@ -2607,27 +2443,6 @@ export const useEditorStore = defineStore('editor', {
           void window.electron.ipcRenderer
             .invoke('mt::drawio::save-request', pathname)
             .catch((error) => console.error('Draw.io 自动保存失败', error))
-        }
-      }, preferencesStore.autoSaveDelay)
-      autoSaveTimers.set(id, timer)
-    },
-
-    HANDLE_GEOGEBRA_AUTO_SAVE({ id, pathname }: { id: string; pathname: string }): void {
-      const preferencesStore = usePreferencesStore()
-      if (!preferencesStore.autoSave || !id || !pathname) return
-      if (autoSaveTimers.has(id)) {
-        const timer = autoSaveTimers.get(id)
-        if (timer) clearTimeout(timer)
-        autoSaveTimers.delete(id)
-      }
-      const timer = setTimeout(() => {
-        autoSaveTimers.delete(id)
-        const tab = this.tabs.find((item) => item.id === id)
-        const state = this.geogebraStates[id]
-        if (tab?.isGeoGebra && state?.modified && !state.isSaving) {
-          void window.electron.ipcRenderer
-            .invoke('mt::geogebra::save-request', pathname)
-            .catch((error) => console.error('GeoGebra 自动保存失败', error))
         }
       }, preferencesStore.autoSaveDelay)
       autoSaveTimers.set(id, timer)
@@ -3257,10 +3072,8 @@ interface BufferedTabState {
   showHeadingNumbers: boolean
   headingNumberingIncludesTopLevel: boolean
   isDrawing: boolean
-  isGeoGebra: boolean
   isMindMap: boolean
   isKdbx: boolean
-  geoGebraMode?: GeoGebraMode
 }
 
 const createBufferedTabState = (tab: Partial<IFileState> & { id: string }): BufferedTabState => {
@@ -3284,11 +3097,9 @@ const createBufferedTabState = (tab: Partial<IFileState> & { id: string }): Buff
     showHeadingNumbers: tab.showHeadingNumbers === true,
     headingNumberingIncludesTopLevel: tab.headingNumberingIncludesTopLevel === true,
     isDrawing: tab.isDrawing === true,
-    isGeoGebra: tab.isGeoGebra === true,
     isMindMap: tab.isMindMap === true,
     // Backfill session buffers written before KDBX tabs were serialized.
     isKdbx: tab.isKdbx === true || /\.kdbx$/i.test(tab.pathname ?? ''),
-    geoGebraMode: tab.geoGebraMode
   }
 }
 

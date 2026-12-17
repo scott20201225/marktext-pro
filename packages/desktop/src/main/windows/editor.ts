@@ -18,7 +18,6 @@ import { TITLE_BAR_HEIGHT, editorWinOptions, isLinux, isOsx, isWindows } from '.
 import { showEditorContextMenu } from '../contextMenu/editor'
 import { loadMarkdownFile } from '../filesystem/markdown'
 import { isDrawioFile, openDrawioFile } from '../drawio'
-import { isGeoGebraFile, openGeoGebraFile } from '../geogebra'
 import { isMindMapFile, openMindMapFile } from '../mindmap'
 import { isKdbxFile, openKdbxFile } from '../kdbx'
 import { isPdfFile, openPdfFile } from '../pdf'
@@ -382,16 +381,6 @@ class EditorWindow extends BaseWindow {
         }
         continue
       }
-      if (isGeoGebraFile(filePath)) {
-        if (this.lifecycle === WindowLifecycle.READY) {
-          this.addToOpenedFiles(filePath)
-          this._accessor.menu.addRecentlyUsedDocument(filePath)
-          void openGeoGebraFile(filePath, browserWindow)
-        } else {
-          this._filesToOpen!.push({ filePath, options, selected })
-        }
-        continue
-      }
       if (isMindMapFile(filePath)) {
         if (this.lifecycle === WindowLifecycle.READY) {
           this.addToOpenedFiles(filePath)
@@ -644,10 +633,6 @@ class EditorWindow extends BaseWindow {
         this.addToOpenedFiles(filePath)
         this._accessor.menu.addRecentlyUsedDocument(filePath)
         void openDrawioFile(filePath, this.browserWindow)
-      } else if (isGeoGebraFile(filePath)) {
-        this.addToOpenedFiles(filePath)
-        this._accessor.menu.addRecentlyUsedDocument(filePath)
-        void openGeoGebraFile(filePath, this.browserWindow)
       } else if (isMindMapFile(filePath)) {
         this.addToOpenedFiles(filePath)
         this._accessor.menu.addRecentlyUsedDocument(filePath)
@@ -701,12 +686,11 @@ class EditorWindow extends BaseWindow {
         }
 
         const isDrawing = isDrawioFile(tab.pathname)
-        const isGeoGebra = isGeoGebraFile(tab.pathname)
         const isMindMap = isMindMapFile(tab.pathname)
         const isKdbx = isKdbxFile(tab.pathname)
         const isPdf = isPdfFile(tab.pathname)
 
-        if (isDrawing || isGeoGebra || isMindMap || isKdbx || isPdf) {
+        if (isDrawing || isMindMap || isKdbx || isPdf) {
           // Older session buffers predate KDBX/PDF support. Stamp the type while
           // restoring so the renderer never hands foreign bytes to Muya.
           if (isKdbx) tab.isKdbx = true

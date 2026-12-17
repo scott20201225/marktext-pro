@@ -141,7 +141,7 @@ const createInputPlaceholder = computed(() => {
   if (cache.type === 'directory') {
     return t('sideBar.tree.enterDirectoryName')
   }
-  if (cache.type === 'drawing' || cache.type === 'geogebra' || cache.type === 'mindmap') {
+  if (cache.type === 'drawing' || cache.type === 'mindmap') {
     return t('sideBar.tree.documentNamePlaceholder')
   }
   return t('sideBar.tree.enterMarkdownFileName')

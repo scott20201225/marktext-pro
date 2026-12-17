@@ -95,8 +95,6 @@ export interface IFileState {
   // Draw.io documents are real editor tabs, but their XML must never be
   // handed to Muya as Markdown.
   isDrawing?: boolean
-  isGeoGebra?: boolean
-  geoGebraMode?: GeoGebraMode
   isMindMap?: boolean
   mindMapStructure?: MindMapStructure
   // KDBX is rendered by the native Vue vault editor. Its decrypted contents
@@ -133,8 +131,6 @@ export interface ICodeMirrorState {
   cleanGeneration?: number
 }
 
-export type GeoGebraMode = 'graphing' | '3d' | 'geometry' | 'cas' | 'probability' | 'scientific'
-
 export type MindMapStructure =
   | 'logicalStructure'
   | 'mindMap'
@@ -151,18 +147,6 @@ export interface IDrawioState {
   modified: boolean
   isSaved: boolean
   isSaving: boolean
-  saveError?: string
-  lastSavedHash?: string
-}
-
-export interface IGeoGebraState {
-  id: string
-  pathname: string
-  filename: string
-  modified: boolean
-  isSaved: boolean
-  isSaving: boolean
-  mode: GeoGebraMode
   saveError?: string
   lastSavedHash?: string
 }
@@ -197,12 +181,6 @@ export interface IPdfState {
 }
 
 export interface UnsavedDrawioFile {
-  id: string
-  filename: string
-  pathname: string
-}
-
-export interface UnsavedGeoGebraFile {
   id: string
   filename: string
   pathname: string

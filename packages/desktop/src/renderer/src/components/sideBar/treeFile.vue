@@ -53,7 +53,6 @@ import bus from '../../bus'
 import type { TreeFileNode } from './types'
 import { useI18n } from 'vue-i18n'
 import { getDrawioConfiguration } from '@/util/drawioConfiguration'
-import { getGeoGebraConfiguration } from '@/util/geogebraConfiguration'
 import { getMindMapConfiguration } from '@/util/mindmapConfiguration'
 import { getPdfConfiguration } from '@/util/pdfConfiguration'
 
@@ -102,7 +101,7 @@ const isFileActive = computed<boolean>(() => {
 
 const isSupportedFile = computed<boolean>(() => {
   const f = props.file
-  if (f.isMarkdown || f.isDrawing || f.isGeoGebra || f.isMindMap || f.isKdbx || f.isCodeFile || f.isPdf || /\.pdf$/i.test(f.pathname)) {
+  if (f.isMarkdown || f.isDrawing || f.isMindMap || f.isKdbx || f.isCodeFile || f.isPdf || /\.pdf$/i.test(f.pathname)) {
     return true
   }
   return window.fileUtils?.isCodeOrTextFilePath ? window.fileUtils.isCodeOrTextFilePath(f.pathname) : false
@@ -110,7 +109,7 @@ const isSupportedFile = computed<boolean>(() => {
 
 // from fileMixins
 const handleFileClick = (): void => {
-  const { isMarkdown, isDrawing, isGeoGebra, isMindMap, isKdbx, isCodeFile, isPdf, pathname } = props.file
+  const { isMarkdown, isDrawing, isMindMap, isKdbx, isCodeFile, isPdf, pathname } = props.file
   projectStore.SELECT_PARENT_FOLDER_FOR_FILE(pathname)
   if (isPdf || /\.pdf$/i.test(pathname)) {
     void window.electron.ipcRenderer.invoke(
@@ -125,15 +124,6 @@ const handleFileClick = (): void => {
       'mt::drawio::open',
       pathname,
       getDrawioConfiguration()
-    )
-    return
-  }
-  if (isGeoGebra || /\.ggb$/i.test(pathname)) {
-    void window.electron.ipcRenderer.invoke(
-      'mt::geogebra::open',
-      pathname,
-      undefined,
-      getGeoGebraConfiguration()
     )
     return
   }

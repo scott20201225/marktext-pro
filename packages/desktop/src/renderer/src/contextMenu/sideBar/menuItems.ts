@@ -1,8 +1,7 @@
 import * as contextMenu from './actions'
 import { t } from '../../i18n'
-import { GEO_GEBRA_MODES } from '../../util/geogebra'
 import { MIND_MAP_STRUCTURES } from '../../util/mindmap'
-import type { GeoGebraMode, MindMapStructure } from '@shared/types/files'
+import type { MindMapStructure } from '@shared/types/files'
 
 // NOTE: This are mutable fields that may change at runtime.
 
@@ -33,26 +32,6 @@ export const getNewKdbx = () => ({
   click(_menuItem: unknown, _browserWindow: unknown) {
     contextMenu.newKdbx()
   }
-})
-
-export const getNewGeoGebra = (mode: GeoGebraMode) => {
-  const modeOption = GEO_GEBRA_MODES.find((option) => option.value === mode)
-  return {
-    label: t(modeOption?.labelKey ?? 'sideBar.tree.geoGebraMode'),
-    id: `newGeoGebra-${mode}-menuItem`,
-    click(_menuItem: unknown, _browserWindow: unknown) {
-      contextMenu.newGeoGebra(mode)
-    }
-  }
-}
-
-export const getNewGeoGebraModes = () =>
-  GEO_GEBRA_MODES.map(({ value }) => getNewGeoGebra(value as GeoGebraMode))
-
-export const getNewGeoGebraMenu = () => ({
-  label: t('contextMenu.sideBar.newGeoGebra'),
-  id: 'newGeoGebraMenuItem',
-  submenu: getNewGeoGebraModes()
 })
 
 export const getNewMindMap = (structure: MindMapStructure) => {
@@ -158,7 +137,6 @@ export const getMarkShare = () => ({
 // Retained for backward compatibility
 export const NEW_FILE = getNewFile()
 export const NEW_DRAWING = getNewDrawing()
-export const NEW_GEOGEBRA = getNewGeoGebraMenu()
 export const NEW_MINDMAP = getNewMindMapMenu()
 export const NEW_DIRECTORY = getNewDirectory()
 export const COPY = getCOPY()

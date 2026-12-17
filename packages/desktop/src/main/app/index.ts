@@ -28,7 +28,6 @@ import { WindowType } from '../windows/base'
 import EditorWindow from '../windows/editor'
 import SettingWindow from '../windows/setting'
 import { isDrawioFile, openDrawioFile } from '../drawio'
-import { isGeoGebraFile, openGeoGebraFile } from '../geogebra'
 import { isMindMapFile, openMindMapFile } from '../mindmap'
 import { isKdbxFile } from '../kdbx'
 import { isPdfFile, openPdfFile } from '../pdf'
@@ -83,10 +82,6 @@ const normalizeOpenPath = (pathname: string): PathInfo | null => {
   const markdownPath = normalizeMarkdownPath(pathname)
   if (markdownPath) return markdownPath as PathInfo
   if (isDrawioFile(pathname) && fs.existsSync(pathname)) {
-    const resolved = normalizeAndResolvePath(pathname)
-    return resolved ? { isDir: false, path: resolved } : null
-  }
-  if (isGeoGebraFile(pathname) && fs.existsSync(pathname)) {
     const resolved = normalizeAndResolvePath(pathname)
     return resolved ? { isDir: false, path: resolved } : null
   }

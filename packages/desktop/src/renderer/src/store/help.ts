@@ -78,12 +78,10 @@ export const getOptionsFromState = (
 const documentStateKeys = [
   'isSaved',
   'isDrawing',
-  'isGeoGebra',
   'isMindMap',
   'isKdbx',
   'isTerminal',
   'terminalSessionId',
-  'geoGebraMode',
   'pathname',
   'filename',
   'markdown',
