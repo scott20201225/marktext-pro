@@ -29,6 +29,7 @@ type ProjectTree = TreeNode
 type TreeChange = FileChangeDetail
 
 const isKdbxPath = (pathname: string): boolean => /\.kdbx$/i.test(pathname)
+const isKdbxePath = (pathname: string): boolean => /\.kdbxe$/i.test(pathname)
 
 const normalizeProjectRoot = (pathname: string | null | undefined): string => {
   return pathname ? window.path.normalize(pathname) : ''
@@ -686,6 +687,8 @@ export const useProjectStore = defineStore('project', () => {
       nextName += '.smm'
     } else if (isKdbxPath(src) && !/\.kdbx$/i.test(nextName)) {
       nextName += '.kdbx'
+    } else if (isKdbxePath(src) && !/\.kdbxe$/i.test(nextName)) {
+      nextName += '.kdbxe'
     }
     const dirname = window.path.dirname(src)
     const dest = window.path.join(dirname, nextName)

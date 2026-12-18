@@ -1893,7 +1893,10 @@
     "shareTitlePlaceholder": "Nome da primeira chave por padrão",
     "shareTitleHint": "Usa o primeiro nome quando há várias entradas; símbolos inválidos são filtrados",
     "incomingFileNameLabel": "Nome do arquivo (editável)",
-    "incomingFileNamePlaceholder": "Digite o nome do arquivo"
+    "incomingFileNamePlaceholder": "Digite o nome do arquivo",
+    "invalidFileNameRule": "O nome não pode conter caracteres inválidos (\\ / : * ? \" < > |)",
+    "kdbxeClickRequireVaultTitle": "Cofre de chaves necessário",
+    "kdbxeClickRequireVaultDesc": "Crie ou abra e desbloqueie um cofre (.kdbx) primeiro para importar este arquivo KDBXE."
   },
   "terminal": {
     "title": "Terminal",
