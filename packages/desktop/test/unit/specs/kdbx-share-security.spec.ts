@@ -76,7 +76,7 @@ describe('KDBX Security, Lock Reliability & MarkShare Key Sharing', () => {
 
   afterEach(async () => {
     vi.restoreAllMocks()
-    await getMarkShareManager('marktextpro').cleanup().catch(() => {})
+    await getMarkShareManager().cleanup().catch(() => {})
     if (tempDir) {
       await fsPromises.rm(tempDir, { recursive: true, force: true })
       tempDir = ''
@@ -170,7 +170,7 @@ describe('KDBX Security, Lock Reliability & MarkShare Key Sharing', () => {
     const unlockedList = await registeredHandlers.get('mt::kdbx::list-unlocked-vaults')!(fakeEvent)
     expect(unlockedList.some((v: any) => v.pathname === targetVaultPath)).toBe(true)
 
-    const manager = getMarkShareManager('marktextpro')
+    const manager = getMarkShareManager('marknotepro')
     await manager.init()
     const cfg = await manager.setEnabled(true)
     const loopbackPeerKey = cfg.peerKey
@@ -180,14 +180,14 @@ describe('KDBX Security, Lock Reliability & MarkShare Key Sharing', () => {
         deviceId: cfg.deviceId,
         deviceName: 'Self',
         osType: cfg.osType,
-        appType: 'marktextpro',
+        appType: 'marknotepro',
         hostIp: '127.0.0.1',
         port: cfg.port,
         lastSeen: Date.now()
       }
     ])
 
-    const expectedKdbxesDir = path.join(tempDir, 'Dump', 'Kdbxes')
+    const expectedKdbxesDir = path.join(tempDir, 'GROUP_Dump', 'AREA_Kdbxes')
     let savedKdbxePath = ''
     const endedPromise = new Promise<void>((resolve) => {
       manager.on('session-ended', (offer) => {
@@ -233,6 +233,8 @@ describe('KDBX Security, Lock Reliability & MarkShare Key Sharing', () => {
     expect(sentOffer.items[0]?.name).toBe('Prod_DB_test_.kdbxe')
     expect(sentOffer.sourcePaths).toBeUndefined()
     expect(sentOffer.sasCode).toBeUndefined()
+    expect(sentOffer.requirePassword).toBe(true)
+    expect(sentOffer.sharePassword).toBe(validExtractCode)
 
     // Confirm sender created ZERO .kdbxe or .part files in tempDir before receiver accepts
     const filesBeforeAccept = await fsPromises.readdir(tempDir)
@@ -259,7 +261,8 @@ describe('KDBX Security, Lock Reliability & MarkShare Key Sharing', () => {
     await manager.acceptIncomingOffer({
       offerId: incomingOfferId,
       workspaceRoot: tempDir,
-      conflictStrategy: 'rename'
+      conflictStrategy: 'rename',
+      sharePassword: validExtractCode
     })
 
     await endedPromise
