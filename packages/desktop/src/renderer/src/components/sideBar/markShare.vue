@@ -351,6 +351,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import bus from '@/bus'
 import { useMarkShareStore } from '@/store/markShare'
+import { extractIpcErrorMessage } from '@/util/ipcError'
 import type {
   MarkShareDevice,
   MarkShareHistoryRecord,
@@ -546,7 +547,7 @@ const onDeviceDrop = async (peerKey: string, e: DragEvent): Promise<void> => {
       })
     )
   } catch (err) {
-    markShareStore.showNotice('error', err instanceof Error ? err.message : String(err))
+    markShareStore.showNotice('error', extractIpcErrorMessage(err))
   }
 }
 </script>
