@@ -1,5 +1,5 @@
 import { app, globalShortcut } from 'electron'
-import { execSync } from 'child_process'
+import { exec, execFile } from 'child_process'
 import fs from 'fs'
 import path from 'path'
 import os from 'os'
@@ -39,14 +39,17 @@ const removePidFile = (): void => {
   }
 }
 
-/**
- * Check whether MarkNotePro companion app is actively running.
- * Priority rule: If MarkNotePro or MarkShotHis is active, MarkTextPro yields global shortcuts to prevent conflicts.
- */
-export const isMarkNoteProRunning = (): boolean => {
-  // 1. Check PID heartbeat file in ~/.mark-suite/running/marknotepro.json
+let markNoteProProcessCache = false
+let markNoteProCheckInFlight = false
+let lastMarkNoteProCheckAt = 0
+let markShotHisProcessCache = false
+let markShotHisCheckInFlight = false
+let lastMarkShotHisCheckAt = 0
+const PROCESS_SCAN_COOLDOWN_MS = 30000
+
+const checkHeartbeatPidFile = (filename: string): boolean => {
   try {
-    const pidFile = path.join(os.homedir(), '.mark-suite', 'running', 'marknotepro.json')
+    const pidFile = path.join(os.homedir(), '.mark-suite', 'running', filename)
     if (fs.existsSync(pidFile)) {
       const info = JSON.parse(fs.readFileSync(pidFile, 'utf-8'))
       if (info && info.pid && info.pid !== process.pid) {
@@ -57,44 +60,131 @@ export const isMarkNoteProRunning = (): boolean => {
       }
     }
   } catch {}
+  return false
+}
 
-  // 2. Cross-platform process table check
-  try {
-    if (process.platform === 'win32') {
-      const out = execSync('tasklist /FI "IMAGENAME eq marknotepro.exe" /NH', {
-        encoding: 'utf-8',
-        timeout: 800,
-        stdio: ['ignore', 'pipe', 'ignore']
-      })
-      return /marknotepro\.exe/i.test(out)
-    } else if (process.platform === 'darwin') {
-      const out = execSync('pgrep -x MarkNotePro || pgrep -f "MarkNotePro.app/Contents/MacOS" || pgrep -f "MarkNotePro/packages/desktop/out/main"', {
-        encoding: 'utf-8',
-        timeout: 500,
-        stdio: ['ignore', 'pipe', 'ignore']
-      })
-      const pids = out
-        .trim()
-        .split('\n')
-        .map((p) => parseInt(p.trim(), 10))
-        .filter((p) => !isNaN(p) && p !== process.pid)
-      return pids.length > 0
-    } else {
-      const out = execSync('pgrep -x marknotepro || pgrep -f "marknotepro"', {
-        encoding: 'utf-8',
-        timeout: 500,
-        stdio: ['ignore', 'pipe', 'ignore']
-      })
-      const pids = out
-        .trim()
-        .split('\n')
-        .map((p) => parseInt(p.trim(), 10))
-        .filter((p) => !isNaN(p) && p !== process.pid)
-      return pids.length > 0
-    }
-  } catch {
-    return false
+const refreshMarkNoteProProcessCache = (force = false): void => {
+  const now = Date.now()
+  if (markNoteProCheckInFlight) return
+  if (!force && now - lastMarkNoteProCheckAt < PROCESS_SCAN_COOLDOWN_MS) return
+  if (checkHeartbeatPidFile('marknotepro.json')) {
+    markNoteProProcessCache = true
+    lastMarkNoteProCheckAt = now
+    return
   }
+  markNoteProCheckInFlight = true
+  lastMarkNoteProCheckAt = now
+  const done = (running: boolean): void => {
+    markNoteProProcessCache = running
+    markNoteProCheckInFlight = false
+  }
+  if (process.platform === 'win32') {
+    execFile(
+      'tasklist.exe',
+      ['/FI', 'IMAGENAME eq marknotepro.exe', '/NH'],
+      { encoding: 'utf-8', timeout: 1000, windowsHide: true },
+      (err, stdout) => {
+        done(!err && !!stdout && /marknotepro\.exe/i.test(stdout))
+      }
+    )
+  } else if (process.platform === 'darwin') {
+    exec(
+      'pgrep -x MarkNotePro || pgrep -f "MarkNotePro.app/Contents/MacOS" || pgrep -f "MarkNotePro/packages/desktop/out/main"',
+      { encoding: 'utf-8', timeout: 800 },
+      (err, stdout) => {
+        if (err || !stdout) {
+          done(false)
+          return
+        }
+        const pids = stdout
+          .trim()
+          .split('\n')
+          .map((p) => parseInt(p.trim(), 10))
+          .filter((p) => !isNaN(p) && p !== process.pid)
+        done(pids.length > 0)
+      }
+    )
+  } else {
+    exec('pgrep -x marknotepro || pgrep -f "marknotepro"', { encoding: 'utf-8', timeout: 800 }, (err, stdout) => {
+      if (err || !stdout) {
+        done(false)
+        return
+      }
+      const pids = stdout
+        .trim()
+        .split('\n')
+        .map((p) => parseInt(p.trim(), 10))
+        .filter((p) => !isNaN(p) && p !== process.pid)
+      done(pids.length > 0)
+    })
+  }
+}
+
+const refreshMarkShotHisProcessCache = (force = false): void => {
+  const now = Date.now()
+  if (markShotHisCheckInFlight) return
+  if (!force && now - lastMarkShotHisCheckAt < PROCESS_SCAN_COOLDOWN_MS) return
+  if (checkHeartbeatPidFile('markshothis.json')) {
+    markShotHisProcessCache = true
+    lastMarkShotHisCheckAt = now
+    return
+  }
+  markShotHisCheckInFlight = true
+  lastMarkShotHisCheckAt = now
+  const done = (running: boolean): void => {
+    markShotHisProcessCache = running
+    markShotHisCheckInFlight = false
+  }
+  if (process.platform === 'win32') {
+    execFile(
+      'tasklist.exe',
+      ['/FI', 'IMAGENAME eq markshothis.exe', '/NH'],
+      { encoding: 'utf-8', timeout: 1000, windowsHide: true },
+      (err, stdout) => {
+        done(!err && !!stdout && /markshothis\.exe/i.test(stdout))
+      }
+    )
+  } else if (process.platform === 'darwin') {
+    exec(
+      'pgrep -x MarkShotHis || pgrep -f "MarkShotHis.app/Contents/MacOS" || pgrep -f "markshothis/out/main"',
+      { encoding: 'utf-8', timeout: 800 },
+      (err, stdout) => {
+        if (err || !stdout) {
+          done(false)
+          return
+        }
+        const pids = stdout
+          .trim()
+          .split('\n')
+          .map((p) => parseInt(p.trim(), 10))
+          .filter((p) => !isNaN(p) && p !== process.pid)
+        done(pids.length > 0)
+      }
+    )
+  } else {
+    exec('pgrep -x markshothis || pgrep -f "markshothis"', { encoding: 'utf-8', timeout: 800 }, (err, stdout) => {
+      if (err || !stdout) {
+        done(false)
+        return
+      }
+      const pids = stdout
+        .trim()
+        .split('\n')
+        .map((p) => parseInt(p.trim(), 10))
+        .filter((p) => !isNaN(p) && p !== process.pid)
+      done(pids.length > 0)
+    })
+  }
+}
+
+/**
+ * Check whether MarkNotePro companion app is actively running.
+ * Priority rule: If MarkNotePro or MarkShotHis is active, MarkTextPro yields global shortcuts to prevent conflicts.
+ */
+export const isMarkNoteProRunning = (): boolean => {
+  if (checkHeartbeatPidFile('marknotepro.json')) return true
+  refreshMarkNoteProProcessCache()
+  return markNoteProProcessCache
 }
 
 /**
@@ -102,57 +192,9 @@ export const isMarkNoteProRunning = (): boolean => {
  * Priority rule: If MarkShotHis is active, MarkTextPro yields global shortcuts to prevent conflicts.
  */
 export const isMarkShotHisRunning = (): boolean => {
-  // 1. Check PID heartbeat file in ~/.mark-suite/running/markshothis.json
-  try {
-    const pidFile = path.join(os.homedir(), '.mark-suite', 'running', 'markshothis.json')
-    if (fs.existsSync(pidFile)) {
-      const info = JSON.parse(fs.readFileSync(pidFile, 'utf-8'))
-      if (info && info.pid && info.pid !== process.pid) {
-        try {
-          process.kill(info.pid, 0)
-          return true
-        } catch {}
-      }
-    }
-  } catch {}
-
-  // 2. Cross-platform process table check
-  try {
-    if (process.platform === 'win32') {
-      const out = execSync('tasklist /FI "IMAGENAME eq markshothis.exe" /NH', {
-        encoding: 'utf-8',
-        timeout: 800,
-        stdio: ['ignore', 'pipe', 'ignore']
-      })
-      return /markshothis\.exe/i.test(out)
-    } else if (process.platform === 'darwin') {
-      const out = execSync('pgrep -x MarkShotHis || pgrep -f "MarkShotHis.app/Contents/MacOS" || pgrep -f "markshothis/out/main"', {
-        encoding: 'utf-8',
-        timeout: 500,
-        stdio: ['ignore', 'pipe', 'ignore']
-      })
-      const pids = out
-        .trim()
-        .split('\n')
-        .map((p) => parseInt(p.trim(), 10))
-        .filter((p) => !isNaN(p) && p !== process.pid)
-      return pids.length > 0
-    } else {
-      const out = execSync('pgrep -x markshothis || pgrep -f "markshothis"', {
-        encoding: 'utf-8',
-        timeout: 500,
-        stdio: ['ignore', 'pipe', 'ignore']
-      })
-      const pids = out
-        .trim()
-        .split('\n')
-        .map((p) => parseInt(p.trim(), 10))
-        .filter((p) => !isNaN(p) && p !== process.pid)
-      return pids.length > 0
-    }
-  } catch {
-    return false
-  }
+  if (checkHeartbeatPidFile('markshothis.json')) return true
+  refreshMarkShotHisProcessCache()
+  return markShotHisProcessCache
 }
 
 let coordinationTimer: NodeJS.Timeout | null = null
@@ -267,7 +309,9 @@ export const registerGlobalShortcuts = (): void => {
     }
   }
 
-  // Initial check on startup
+  // Initial check on startup (PID heartbeat first; fallback scan throttled to 30s)
+  refreshMarkNoteProProcessCache(true)
+  refreshMarkShotHisProcessCache(true)
   const isOtherActive = isMarkNoteProRunning() || isMarkShotHisRunning()
   if (isOtherActive) {
     log.info('[GlobalShortcuts] MarkNotePro or MarkShotHis is active. MarkTextPro yields global hotkeys.')

@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { DEFAULT_LANGUAGE } from '@shared/i18n'
 import bus from '../bus'
 import { setLanguage } from '../i18n'
-import { isWindows } from '../util'
+import { isOsx, isWindows } from '../util'
 import { useEditorStore } from './editor'
 
 // Finite-value unions where the runtime currently constrains the field.
@@ -247,8 +247,15 @@ export const usePreferencesStore = defineStore('preferences', {
         setLanguage(lang)
       }
 
+      if (!isOsx) {
+        this.frostedGlass = false
+      }
+
       if (typeof document !== 'undefined' && document.body) {
-        document.body.classList.toggle('frosted-opaque', this.frostedGlass === false)
+        document.body.classList.toggle(
+          'frosted-opaque',
+          !isOsx || this.frostedGlass === false
+        )
       }
 
       this.preferenceLoaded = true
@@ -264,6 +271,9 @@ export const usePreferencesStore = defineStore('preferences', {
     },
 
     ASK_FOR_USER_PREFERENCE(): void {
+      if (!isOsx && typeof document !== 'undefined' && document.body) {
+        document.body.classList.add('frosted-opaque')
+      }
       window.electron.ipcRenderer.send('mt::ask-for-user-preference')
 
       window.electron.ipcRenderer.on('mt::user-preference', (_e, preferences) => {
@@ -272,6 +282,10 @@ export const usePreferencesStore = defineStore('preferences', {
     },
 
     SET_SINGLE_PREFERENCE({ type, value }: SingleSetPreferencePayload): void {
+      if (type === 'frostedGlass' && !isOsx) {
+        value = false
+      }
+
       // Update local state
       ;(this as unknown as Record<string, unknown>)[type as string] = value
 
@@ -281,7 +295,7 @@ export const usePreferencesStore = defineStore('preferences', {
       }
 
       if (type === 'frostedGlass' && typeof document !== 'undefined' && document.body) {
-        document.body.classList.toggle('frosted-opaque', value === false)
+        document.body.classList.toggle('frosted-opaque', !isOsx || value === false)
       }
 
       // save to electron-store

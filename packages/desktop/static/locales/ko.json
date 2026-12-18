@@ -236,7 +236,9 @@
       "newMindMap": "새 마인드맵",
       "shareLan": "LAN 공유...",
       "delete": "삭제",
-      "markShare": "MarkShare로 보내기..."
+      "markShare": "MarkShare로 보내기...",
+      "deleteFileConfirm": "파일 \"{name}\"을(를) 영구적으로 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
+      "deleteDirectoryConfirm": "폴더 \"{name}\"과(와) 모든 하위 폴더 및 파일을 영구적으로 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다."
     },
     "tabs": {
       "close": "닫기",
@@ -2367,7 +2369,8 @@
     "sortAscending": "오름차순",
     "sortDescending": "내림차순",
     "frostedGlassEnabled": "반투명 블러: 켜짐",
-    "frostedGlassDisabled": "반투명 블러: 꺼짐"
+    "frostedGlassDisabled": "반투명 블러: 꺼짐",
+    "refreshWorkspace": "파일 새로 고침"
   },
   "statusBar": {
     "wordsReadTime": "{words} 단어 · 약 {mins}분"

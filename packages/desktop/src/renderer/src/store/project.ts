@@ -1,5 +1,7 @@
 import { ref, watch } from 'vue'
 import { defineStore } from 'pinia'
+import { ElMessageBox } from 'element-plus'
+import { t } from '../i18n'
 import {
   addFile,
   unlinkFile,
@@ -30,6 +32,100 @@ const isKdbxPath = (pathname: string): boolean => /\.kdbx$/i.test(pathname)
 
 const normalizeProjectRoot = (pathname: string | null | undefined): string => {
   return pathname ? window.path.normalize(pathname) : ''
+}
+
+const isProjectPathMatch = (a: string | null | undefined, b: string | null | undefined): boolean => {
+  if (!a || !b) return false
+  return window.fileUtils?.isSamePathSync
+    ? window.fileUtils.isSamePathSync(a, b)
+    : normalizeProjectRoot(a) === normalizeProjectRoot(b)
+}
+
+const isSameOrDescendantPath = (pathname: string, target: string): boolean => {
+  return isProjectPathMatch(pathname, target) || window.fileUtils.isChildOfDirectory(target, pathname)
+}
+
+const replacePathPrefix = (pathname: string, src: string, dest: string): string => {
+  if (!pathname) return pathname
+  if (isProjectPathMatch(pathname, src)) return dest
+  if (!window.fileUtils.isChildOfDirectory(src, pathname)) return pathname
+  const rel = window.path.relative(src, pathname)
+  return rel ? window.path.join(dest, rel) : dest
+}
+
+const takeFolderNode = (node: ProjectTree | null | undefined, pathname: string): ProjectTree | null => {
+  if (!node) return null
+  const idx = node.folders.findIndex((child) => isProjectPathMatch(child.pathname, pathname))
+  if (idx >= 0) return node.folders.splice(idx, 1)[0] as ProjectTree
+  for (const child of node.folders) {
+    const match = takeFolderNode(child as ProjectTree, pathname)
+    if (match) return match
+  }
+  return null
+}
+
+const takeFileNode = (
+  node: ProjectTree | null | undefined,
+  pathname: string
+): ProjectTree['files'][number] | null => {
+  if (!node) return null
+  const idx = node.files.findIndex((child) => isProjectPathMatch(child.pathname, pathname))
+  if (idx >= 0) return node.files.splice(idx, 1)[0] ?? null
+  for (const child of node.folders) {
+    const match = takeFileNode(child as ProjectTree, pathname)
+    if (match) return match
+  }
+  return null
+}
+
+const remapFolderPaths = (node: ProjectTree, src: string, dest: string): void => {
+  const nextPath = replacePathPrefix(node.pathname, src, dest)
+  if (!isProjectPathMatch(nextPath, node.pathname)) {
+    node.pathname = nextPath
+    node.name = window.path.basename(nextPath) || nextPath
+  }
+  node.folders.forEach((child) => remapFolderPaths(child as ProjectTree, src, dest))
+  node.files.forEach((child) => {
+    const nextFile = replacePathPrefix(child.pathname, src, dest)
+    if (!isProjectPathMatch(nextFile, child.pathname)) {
+      child.pathname = nextFile
+      child.name = window.path.basename(nextFile) || nextFile
+    }
+  })
+}
+
+const placeRenamedNodeInTree = (
+  tree: ProjectTree,
+  src: string,
+  dest: string,
+  isFile: boolean
+): boolean => {
+  if (isProjectPathMatch(tree.pathname, src)) {
+    remapFolderPaths(tree, src, dest)
+    return true
+  }
+  const parentPath = window.path.dirname(dest)
+  const parentNode = findFolderNodeByPath(tree, parentPath)
+  if (!parentNode) return false
+
+  if (isFile) {
+    const file = takeFileNode(tree, src)
+    if (!file) return false
+    file.pathname = dest
+    file.name = window.path.basename(dest)
+    const dupIdx = parentNode.files.findIndex((f) => isProjectPathMatch(f.pathname, dest))
+    if (dupIdx >= 0) parentNode.files.splice(dupIdx, 1)
+    parentNode.files.push(file)
+    return true
+  }
+
+  const folder = takeFolderNode(tree, src)
+  if (!folder) return false
+  remapFolderPaths(folder, src, dest)
+  const dupIdx = parentNode.folders.findIndex((f) => isProjectPathMatch(f.pathname, dest))
+  if (dupIdx >= 0) parentNode.folders.splice(dupIdx, 1)
+  parentNode.folders.push(folder)
+  return true
 }
 
 const createProjectRoot = (pathname: string): ProjectTree | null => {
@@ -109,6 +205,16 @@ export const useProjectStore = defineStore('project', () => {
     }
   )
 
+  const expandedReloadPaths = new Set<string>()
+
+  const collectExpandedFolderPaths = (node: ProjectTree | null | undefined, out: Set<string>): void => {
+    if (!node) return
+    if (!node.isCollapsed && node.pathname) {
+      out.add(normalizeProjectRoot(node.pathname))
+    }
+    node.folders.forEach((child) => collectExpandedFolderPaths(child as ProjectTree, out))
+  }
+
   function OPEN_PROJECT(
     pathname: string,
     { scheduleBufferUpdate = true }: OpenProjectOptions = {}
@@ -116,6 +222,14 @@ export const useProjectStore = defineStore('project', () => {
     const layoutStore = useLayoutStore()
     const tree = createProjectRoot(pathname)
     if (!tree) return
+
+    const isReloadSameWorkspace =
+      !!projectTree.value?.pathname && isProjectPathMatch(projectTree.value.pathname, tree.pathname)
+
+    expandedReloadPaths.clear()
+    if (isReloadSameWorkspace) {
+      collectExpandedFolderPaths(projectTree.value, expandedReloadPaths)
+    }
 
     projectTree.value = tree
     activeItem.value = tree
@@ -216,9 +330,19 @@ export const useProjectStore = defineStore('project', () => {
           String(preferencesStore.fileSortBy),
           String(preferencesStore.fileSortOrder)
         )
+        if (change.pathname && expandedReloadPaths.has(normalizeProjectRoot(change.pathname))) {
+          const addedFolder = findFolderNodeByPath(projectTree.value, change.pathname)
+          if (addedFolder) {
+            addedFolder.isCollapsed = false
+          }
+          expandedReloadPaths.delete(normalizeProjectRoot(change.pathname))
+        }
         break
       case 'unlinkDir':
         unlinkDirectory(projectTree.value!, change)
+        if (change?.pathname) {
+          editorStore.CLOSE_TABS_BY_PATH(change.pathname)
+        }
         if (
           activeItem.value?.pathname &&
           (window.fileUtils.isSamePathSync(activeItem.value.pathname, change.pathname) ||
@@ -348,19 +472,55 @@ export const useProjectStore = defineStore('project', () => {
       }
       bus.emit('SIDEBAR::show-new-input')
     })
-    bus.on('SIDEBAR::remove', () => {
-      const { pathname } = activeItem.value || {}
+    bus.on('SIDEBAR::remove', async () => {
+      const item = activeItem.value
+      const pathname = item?.pathname as string | undefined
       if (!pathname) return
+      const isDirectory = !!item.isDirectory
+      const itemName = String(item.name || window.path.basename(pathname))
+      try {
+        await ElMessageBox.confirm(
+          t(isDirectory ? 'contextMenu.sideBar.deleteDirectoryConfirm' : 'contextMenu.sideBar.deleteFileConfirm', { name: itemName }),
+          t('contextMenu.sideBar.delete'),
+          {
+            confirmButtonText: t('common.ok'),
+            cancelButtonText: t('common.cancel'),
+            confirmButtonClass: 'el-button--danger',
+            type: 'warning'
+          }
+        )
+      } catch {
+        return
+      }
+
       const editorStore = useEditorStore()
-      window.electron.ipcRenderer.invoke('mt::fs-trash-item', pathname).then(() => {
+      try {
+        await window.electron.ipcRenderer.invoke('mt::fs-trash-item', pathname)
         editorStore.CLOSE_TABS_BY_PATH(pathname)
-      }).catch((err) => {
+        if (projectTree.value) {
+          if (isDirectory) {
+            unlinkDirectory(projectTree.value, { pathname })
+          } else {
+            unlinkFile(projectTree.value, { pathname })
+          }
+        }
+        if (activeItem.value?.pathname && isSameOrDescendantPath(activeItem.value.pathname, pathname)) {
+          activeItem.value = projectTree.value ?? {}
+        }
+        if (clipboard.value?.src && isSameOrDescendantPath(clipboard.value.src, pathname)) {
+          clipboard.value = null
+        }
+        const cc = createCache.value as CreateCacheEntry
+        if (cc?.dirname && isSameOrDescendantPath(cc.dirname, pathname)) {
+          createCache.value = {}
+        }
+      } catch (err) {
         notice.notify({
           title: 'Error while deleting',
           type: 'error',
           message: err instanceof Error ? err.message : String(err)
         })
-      })
+      }
     })
     bus.on('SIDEBAR::copy-cut', (type: unknown) => {
       const { pathname: src } = activeItem.value || {}
@@ -516,7 +676,10 @@ export const useProjectStore = defineStore('project', () => {
     const src = renameCache.value
     if (!src) return
     let nextName = name.trim()
-    if (!nextName) return
+    if (!nextName) {
+      renameCache.value = null
+      return
+    }
     if (/\.drawio$/i.test(src) && !/\.drawio$/i.test(nextName)) {
       nextName += '.drawio'
     } else if (/\.smm$/i.test(src) && !/\.smm$/i.test(nextName)) {
@@ -525,24 +688,58 @@ export const useProjectStore = defineStore('project', () => {
       nextName += '.kdbx'
     }
     const dirname = window.path.dirname(src)
-    const dest = dirname + PATH_SEPARATOR + nextName
+    const dest = window.path.join(dirname, nextName)
+    if (isProjectPathMatch(src, dest)) {
+      renameCache.value = null
+      return
+    }
     const isRootRename = projectTree.value?.pathname
-      ? window.fileUtils.isSamePathSync(projectTree.value.pathname, src)
+      ? isProjectPathMatch(projectTree.value.pathname, src)
       : false
-    rename(src, dest).then(() => {
-      editorStore.RENAME_IF_NEEDED({ src, dest })
-      window.electron.ipcRenderer.send('mt::sidebar-path-renamed', { src, dest })
-      window.electron.ipcRenderer.send('mt::workspace-path-renamed', { src, dest })
-      window.electron.ipcRenderer.send('mt::github-desktop::workspace-path-renamed', { src, dest })
-      if (isRootRename) {
-        pendingTreeEvents.value = []
-        const { windowId } = window.marktextpro?.env ?? {}
-        const editorWindowId = Number(windowId)
-        if (Number.isFinite(editorWindowId)) {
-          window.electron.ipcRenderer.send('mt::open-directory-in-window', editorWindowId, dest)
+    const isFileNode = !!activeItem.value?.isFile
+    rename(src, dest)
+      .then(() => {
+        if (projectTree.value) {
+          placeRenamedNodeInTree(projectTree.value, src, dest, isFileNode)
+          resortTree(
+            projectTree.value,
+            String(preferencesStore.fileSortBy),
+            String(preferencesStore.fileSortOrder)
+          )
         }
-      }
-    })
+        if (activeItem.value?.pathname) {
+          activeItem.value.pathname = replacePathPrefix(activeItem.value.pathname, src, dest)
+          activeItem.value.name = window.path.basename(activeItem.value.pathname)
+        }
+        if (clipboard.value?.src) {
+          clipboard.value = {
+            ...clipboard.value,
+            src: replacePathPrefix(clipboard.value.src, src, dest),
+            dest: clipboard.value.dest ? replacePathPrefix(clipboard.value.dest, src, dest) : undefined
+          }
+        }
+        renameCache.value = null
+        editorStore.RENAME_IF_NEEDED({ src, dest })
+        window.electron.ipcRenderer.send('mt::sidebar-path-renamed', { src, dest })
+        window.electron.ipcRenderer.send('mt::workspace-path-renamed', { src, dest })
+        window.electron.ipcRenderer.send('mt::github-desktop::workspace-path-renamed', { src, dest })
+        if (isRootRename) {
+          pendingTreeEvents.value = []
+          const { windowId } = window.marktextpro?.env ?? {}
+          const editorWindowId = Number(windowId)
+          if (Number.isFinite(editorWindowId)) {
+            window.electron.ipcRenderer.send('mt::open-directory-in-window', editorWindowId, dest)
+          }
+        }
+      })
+      .catch((err) => {
+        renameCache.value = null
+        notice.notify({
+          title: 'Error while renaming',
+          type: 'error',
+          message: err instanceof Error ? err.message : String(err)
+        })
+      })
   }
 
   function OPEN_SETTING_WINDOW(): void {

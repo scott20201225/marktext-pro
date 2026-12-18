@@ -1019,6 +1019,7 @@ export const useEditorStore = defineStore('editor', {
     CHECK_KDBX_AUTO_LOCK(): void {
       const preferencesStore = usePreferencesStore()
       const now = Date.now()
+      let hasUnlockedKdbx = false
 
       for (const tab of this.tabs) {
         if (!tab.isKdbx) continue
@@ -1044,8 +1045,13 @@ export const useEditorStore = defineStore('editor', {
             void window.electron.ipcRenderer.invoke('mt::kdbx::lock', tab.pathname)
           }
         } else {
+          hasUnlockedKdbx = true
           this.kdbxCountdowns[tab.id] = formatKdbxCountdown(remainingSec)
         }
+      }
+
+      if (!hasUnlockedKdbx) {
+        this.STOP_KDBX_AUTO_LOCK_TIMER()
       }
     },
 
@@ -1403,10 +1409,10 @@ export const useEditorStore = defineStore('editor', {
     CLOSE_TABS_BY_PATH(pathname: string): void {
       if (!pathname) return
 
-      const affectedTabs = this.tabs.filter((tab) => this.isPathAffectedByMove(tab.pathname, pathname))
-      affectedTabs.forEach((tab) => {
-        this.FORCE_CLOSE_TAB(tab)
-      })
+      const affectedTabIds = this.tabs
+        .filter((tab) => this.isPathAffectedByMove(tab.pathname, pathname))
+        .map((tab) => tab.id)
+      this.CLOSE_TABS(affectedTabIds)
     },
 
     UPDATE_CURRENT_FILE(currentFile: IFileState): void {

@@ -13,12 +13,14 @@ import type { IUserPreferences } from '@shared/types/preferences'
 import { isLinux, isOsx, isWindows } from '../config'
 import parseArgs from '../cli/parser'
 import { normalizeAndResolvePath } from '../filesystem'
+import { normalizeIpcPath } from '../ipc/fs'
 import { normalizeMarkdownPath } from '../filesystem/markdown'
 import { registerKeyboardListeners } from '../keyboard'
 import { registerGlobalShortcuts } from '../keyboard/globalShortcuts'
 import { getCaptureWindowManager } from '../windows/captureWindow'
 import { getPinWindowManager } from '../windows/pinWindow'
 import { getClipboardService } from '../clipboard'
+import { withSuspendedWatchersForPath } from '../filesystem/watcher'
 import { selectTheme } from '../menu/actions/theme'
 import { dockMenu } from '../menu/templates'
 import registerSpellcheckerListeners from '../spellchecker'
@@ -205,6 +207,13 @@ class App {
           return
         }
       } catch {}
+      // Destroy idle prewarmed capture window before checking remaining BrowserWindows
+      try {
+        const capManager = getCaptureWindowManager()
+        if (!capManager.isCapturing) {
+          capManager.destroyPrewarmedWindow()
+        }
+      } catch {}
       // Guard 4: Never quit if any BrowserWindow is still alive in Electron
       try {
         const liveWins = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed())
@@ -221,6 +230,12 @@ class App {
       if (!isOsx) {
         app.quit()
       }
+    })
+
+    app.on('before-quit', () => {
+      try {
+        getCaptureWindowManager().destroyPrewarmedWindow()
+      } catch {}
     })
 
     app.on('activate', () => {
@@ -293,6 +308,14 @@ class App {
 
     // Initialize clipboard service with saved privacy config (purges on startup if disabled)
     void getClipboardService().initializeWithPreferences(preferences)
+
+    if (!isOsx) {
+      setTimeout(() => {
+        try {
+          getCaptureWindowManager().prewarm()
+        } catch {}
+      }, 1500)
+    }
 
     // Initialize language settings
     const rawPreferences = preferences.getAll()
@@ -1099,7 +1122,15 @@ class App {
     })
 
     ipcMain.handle('mt::fs-trash-item', async (_event, fullPath: string) => {
-      return shell.trashItem(fullPath)
+      const targetPath = normalizeIpcPath(fullPath)
+      return withSuspendedWatchersForPath(targetPath, async () => {
+        try {
+          await shell.trashItem(targetPath)
+        } catch (err) {
+          log.warn('[fs-trash-item] shell.trashItem failed, falling back to fsPromises.rm:', err)
+          await fsPromises.rm(targetPath, { recursive: true, force: true })
+        }
+      })
     })
   }
 }

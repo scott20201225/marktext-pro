@@ -6,7 +6,7 @@
       :style="{ 'padding-left': `${depth * 6 + 10}px` }"
       :class="[{ active: isFolderActive }]"
       :title="folder.pathname"
-      draggable="true"
+      :draggable="renameCache !== folder.pathname"
       @click.stop="folderNameClick"
       @dblclick="folderNameDoubleClick"
       @dragstart.stop="handleFolderDragStart"
@@ -27,6 +27,8 @@
         type="text"
         class="rename"
         @click.stop="noop"
+        @mousedown.stop
+        @dragstart.stop.prevent
         @keydown.enter.prevent="renameFromKeyboard"
         @blur="renameOnBlur"
       >
@@ -61,6 +63,8 @@
         v-model="createName"
         type="text"
         class="new-input"
+        @mousedown.stop
+        @dragstart.stop.prevent
         :placeholder="createInputPlaceholder"
         :style="{ 'margin-left': `${depth * 5 + 15}px` }"
         @keydown.enter.prevent="handleInputEnterFromKeyboard"
@@ -98,6 +102,15 @@ const markShareStore = useMarkShareStore()
 const { t } = useI18n()
 
 const handleFolderDragStart = (event: DragEvent): void => {
+  const target = event.target as HTMLElement | null
+  if (
+    renameCache.value === props.folder.pathname ||
+    target?.closest('input, textarea, select, [contenteditable="true"]')
+  ) {
+    event.preventDefault()
+    event.stopPropagation()
+    return
+  }
   if (!props.folder?.pathname || !event.dataTransfer) return
   event.dataTransfer.effectAllowed = 'copy'
   event.dataTransfer.setData(

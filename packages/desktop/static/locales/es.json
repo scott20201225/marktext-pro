@@ -236,7 +236,9 @@
       "newMindMap": "Nuevo Mapa Mental",
       "shareLan": "Compartir por LAN...",
       "delete": "Eliminar",
-      "markShare": "Enviar con MarkShare..."
+      "markShare": "Enviar con MarkShare...",
+      "deleteFileConfirm": "¿Eliminar permanentemente el archivo \"{name}\"? Esta acción no se puede deshacer.",
+      "deleteDirectoryConfirm": "¿Eliminar permanentemente la carpeta \"{name}\" y todas sus subcarpetas y archivos? Esta acción no se puede deshacer."
     },
     "tabs": {
       "close": "Cerrar",
@@ -2367,7 +2369,8 @@
     "sortAscending": "Ascendente",
     "sortDescending": "Descendente",
     "frostedGlassEnabled": "Vidrio esmerilado: Activado",
-    "frostedGlassDisabled": "Vidrio esmerilado: Desactivado"
+    "frostedGlassDisabled": "Vidrio esmerilado: Desactivado",
+    "refreshWorkspace": "Actualizar archivos"
   },
   "statusBar": {
     "wordsReadTime": "{words} palabras · ~{mins} min"

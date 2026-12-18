@@ -236,7 +236,9 @@
       "newMindMap": "Yeni Zihin Haritası",
       "shareLan": "Yerel Ağ Paylaşımı...",
       "delete": "Sil",
-      "markShare": "MarkShare ile Gönder..."
+      "markShare": "MarkShare ile Gönder...",
+      "deleteFileConfirm": "\"{name}\" dosyası kalıcı olarak silinsin mi? Bu işlem geri alınamaz.",
+      "deleteDirectoryConfirm": "\"{name}\" klasörü ve tüm alt klasörleri ile dosyaları kalıcı olarak silinsin mi? Bu işlem geri alınamaz."
     },
     "tabs": {
       "close": "Kapat",
@@ -2367,7 +2369,8 @@
     "sortAscending": "Artan",
     "sortDescending": "Azalan",
     "frostedGlassEnabled": "Buzlu Cam: Açık",
-    "frostedGlassDisabled": "Buzlu Cam: Kapalı"
+    "frostedGlassDisabled": "Buzlu Cam: Kapalı",
+    "refreshWorkspace": "Dosyaları Yenile"
   },
   "statusBar": {
     "wordsReadTime": "{words} kelime · ~{mins} dk"

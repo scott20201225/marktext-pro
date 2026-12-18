@@ -2,7 +2,10 @@ import fs from 'fs-extra'
 import { statSync, constants, type Stats } from 'fs'
 import { createHash } from 'crypto'
 import { ipcMain } from 'electron'
+import path from 'path'
+import { fileURLToPath } from 'url'
 import { isFile as commonIsFile, isDirectory as commonIsDirectory } from 'common/filesystem'
+import { withSuspendedWatchersForPath } from '../filesystem/watcher'
 
 interface SerializedStat {
   size: number
@@ -40,6 +43,70 @@ const toBuffer = (data: unknown): unknown => {
   return data
 }
 
+export const normalizeIpcPath = (value: string): string => {
+  if (!value || typeof value !== 'string') {
+    throw new Error('Invalid path')
+  }
+
+  let pathname = value.trim()
+  if (!pathname) {
+    throw new Error('Invalid path')
+  }
+
+  if (pathname.startsWith('file://')) {
+    pathname = fileURLToPath(pathname)
+  }
+
+  if (process.platform === 'win32') {
+    pathname = pathname.replace(/\//g, '\\')
+    pathname = pathname.replace(/^\\([A-Za-z]:\\)/, '$1')
+  }
+
+  return path.normalize(pathname)
+}
+
+const shouldFallbackMove = (err: unknown): boolean => {
+  const code = (err as NodeJS.ErrnoException | undefined)?.code
+  return (
+    code === 'EPERM' ||
+    code === 'EBUSY' ||
+    code === 'EACCES' ||
+    code === 'EXDEV' ||
+    code === 'ENOTEMPTY'
+  )
+}
+
+const moveRecursively = async (srcPath: string, destPath: string): Promise<void> => {
+  if (await fs.pathExists(destPath)) {
+    throw new Error(`Destination already exists: ${destPath}`)
+  }
+
+  try {
+    await fs.copy(srcPath, destPath, { overwrite: false, errorOnExist: true })
+    await fs.remove(srcPath)
+  } catch (err) {
+    await fs.remove(destPath).catch(() => undefined)
+    throw err
+  }
+}
+
+const movePath = (src: string, dest: string): Promise<void> => {
+  const srcPath = normalizeIpcPath(src)
+  const destPath = normalizeIpcPath(dest)
+
+  return withSuspendedWatchersForPath(srcPath, async () => {
+    try {
+      await fs.move(srcPath, destPath, { overwrite: false })
+    } catch (err) {
+      if (process.platform === 'win32' && shouldFallbackMove(err)) {
+        await moveRecursively(srcPath, destPath)
+        return
+      }
+      throw err
+    }
+  })
+}
+
 export const registerFsHandlers = (): void => {
   ipcMain.handle('mt::fs::is-file', (_e, p: string) => commonIsFile(p))
   ipcMain.handle('mt::fs::is-directory', (_e, p: string) => commonIsDirectory(p))
@@ -50,9 +117,7 @@ export const registerFsHandlers = (): void => {
   ipcMain.handle('mt::fs::output-file', (_e, p: string, data: unknown) =>
     fs.outputFile(p, toBuffer(data) as string | NodeJS.ArrayBufferView)
   )
-  ipcMain.handle('mt::fs::move', (_e, src: string, dest: string) =>
-    fs.move(src, dest, { overwrite: false })
-  )
+  ipcMain.handle('mt::fs::move', (_e, src: string, dest: string) => movePath(src, dest))
   ipcMain.handle('mt::fs::stat', async(_e, p: string) => serializeStat(await fs.stat(p)))
 
   ipcMain.handle('mt::fs::write-file', (_e, p: string, data: unknown) =>

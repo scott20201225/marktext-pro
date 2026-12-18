@@ -236,7 +236,9 @@
       "newMindMap": "Nouvelle Carte Mentale",
       "shareLan": "Partage LAN...",
       "delete": "Supprimer",
-      "markShare": "Envoyer via MarkShare..."
+      "markShare": "Envoyer via MarkShare...",
+      "deleteFileConfirm": "Supprimer définitivement le fichier \"{name}\" ? Cette action est irréversible.",
+      "deleteDirectoryConfirm": "Supprimer définitivement le dossier \"{name}\" et tous ses sous-dossiers et fichiers ? Cette action est irréversible."
     },
     "tabs": {
       "close": "Fermer",
@@ -2367,7 +2369,8 @@
     "sortAscending": "Croissant",
     "sortDescending": "Décroissant",
     "frostedGlassEnabled": "Effet verre dépoli : Activé",
-    "frostedGlassDisabled": "Effet verre dépoli : Désactivé"
+    "frostedGlassDisabled": "Effet verre dépoli : Désactivé",
+    "refreshWorkspace": "Actualiser les fichiers"
   },
   "statusBar": {
     "wordsReadTime": "{words} mots · ~{mins} min"

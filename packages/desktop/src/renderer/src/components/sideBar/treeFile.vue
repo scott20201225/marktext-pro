@@ -10,7 +10,7 @@
     :class="[
       { current: currentFile?.pathname === file.pathname, active: isFileActive }
     ]"
-    draggable="true"
+    :draggable="renameCache !== file.pathname"
     @click.stop="handleFileClick"
     @dragstart="handleDragStart"
     @dragend="handleDragEnd"
@@ -23,6 +23,8 @@
       type="text"
       class="rename"
       @click.stop="noop"
+      @mousedown.stop
+      @dragstart.stop.prevent
       @keydown.enter.prevent="renameFromKeyboard"
       @blur="renameOnBlur"
     >
@@ -67,6 +69,15 @@ const markShareStore = useMarkShareStore()
 const { t } = useI18n()
 
 const handleDragStart = (event: DragEvent): void => {
+  const target = event.target as HTMLElement | null
+  if (
+    renameCache.value === props.file.pathname ||
+    target?.closest('input, textarea, select, [contenteditable="true"]')
+  ) {
+    event.preventDefault()
+    event.stopPropagation()
+    return
+  }
   if (!props.file?.pathname || !event.dataTransfer) return
   event.dataTransfer.effectAllowed = 'copy'
   event.dataTransfer.setData(

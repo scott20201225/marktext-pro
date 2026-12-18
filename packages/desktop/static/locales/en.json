@@ -239,7 +239,9 @@
       "newKdbx": "New Password Vault",
       "shareLan": "LAN Share...",
       "delete": "Delete",
-      "markShare": "MarkShare to Device..."
+      "markShare": "MarkShare to Device...",
+      "deleteFileConfirm": "Permanently delete file \"{name}\"? This cannot be undone.",
+      "deleteDirectoryConfirm": "Permanently delete folder \"{name}\" and all of its subfolders and files? This cannot be undone."
     },
     "tabs": {
       "close": "Close",
@@ -1802,7 +1804,8 @@
     "sortAscending": "Ascending",
     "sortDescending": "Descending",
     "frostedGlassEnabled": "Frosted Glass: On",
-    "frostedGlassDisabled": "Frosted Glass: Off"
+    "frostedGlassDisabled": "Frosted Glass: Off",
+    "refreshWorkspace": "Refresh Files"
   },
   "statusBar": {
     "wordsReadTime": "{words} words · ~{mins} min"

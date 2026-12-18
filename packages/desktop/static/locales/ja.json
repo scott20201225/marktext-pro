@@ -236,7 +236,9 @@
       "newMindMap": "新規マインドマップ",
       "shareLan": "LAN共有...",
       "delete": "削除",
-      "markShare": "MarkShare で送信..."
+      "markShare": "MarkShare で送信...",
+      "deleteFileConfirm": "ファイル「{name}」を完全に削除しますか？この操作は元に戻せません。",
+      "deleteDirectoryConfirm": "フォルダー「{name}」とすべてのサブフォルダーおよびファイルを完全に削除しますか？この操作は元に戻せません。"
     },
     "tabs": {
       "close": "閉じる",
@@ -2367,7 +2369,8 @@
     "sortAscending": "昇順",
     "sortDescending": "降順",
     "frostedGlassEnabled": "すりガラス：オン",
-    "frostedGlassDisabled": "すりガラス：オフ"
+    "frostedGlassDisabled": "すりガラス：オフ",
+    "refreshWorkspace": "ファイルを更新"
   },
   "statusBar": {
     "wordsReadTime": "{words} 語 · 約 {mins} 分"

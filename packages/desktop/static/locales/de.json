@@ -236,7 +236,9 @@
       "newMindMap": "Neue Mindmap",
       "shareLan": "LAN-Freigabe...",
       "delete": "Löschen",
-      "markShare": "Per MarkShare senden..."
+      "markShare": "Per MarkShare senden...",
+      "deleteFileConfirm": "Datei \"{name}\" dauerhaft löschen? Dies kann nicht rückgängig gemacht werden.",
+      "deleteDirectoryConfirm": "Ordner \"{name}\" mit allen Unterordnern und Dateien dauerhaft löschen? Dies kann nicht rückgängig gemacht werden."
     },
     "tabs": {
       "close": "Schließen",
@@ -2368,7 +2370,8 @@
     "sortAscending": "Aufsteigend",
     "sortDescending": "Absteigend",
     "frostedGlassEnabled": "Milchglas: Ein",
-    "frostedGlassDisabled": "Milchglas: Aus"
+    "frostedGlassDisabled": "Milchglas: Aus",
+    "refreshWorkspace": "Dateien aktualisieren"
   },
   "statusBar": {
     "wordsReadTime": "{words} Wörter · ca. {mins} Min."

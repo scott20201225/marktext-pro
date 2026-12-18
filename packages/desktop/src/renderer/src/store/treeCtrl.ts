@@ -32,6 +32,7 @@ interface TreeFile {
   isMarkdown: boolean
   isDrawing?: boolean
   isMindMap?: boolean
+  isKdbx?: boolean
   isCodeFile?: boolean
   isPdf?: boolean
 }
@@ -168,7 +169,9 @@ export const addFile = (tree: TreeFolder, file: AddFileInput, sortBy: string = '
     existingFile.isMarkdown = file.isMarkdown
     existingFile.isDrawing = file.isDrawing
     existingFile.isMindMap = file.isMindMap
+    existingFile.isKdbx = file.isKdbx
     existingFile.isCodeFile = file.isCodeFile
+    existingFile.isPdf = file.isPdf
   } else {
     // Remove file content from object.
     const fileCopy: TreeFile = {
@@ -181,7 +184,9 @@ export const addFile = (tree: TreeFolder, file: AddFileInput, sortBy: string = '
       isMarkdown: file.isMarkdown,
       isDrawing: file.isDrawing,
       isMindMap: file.isMindMap,
+      isKdbx: file.isKdbx,
       isCodeFile: file.isCodeFile,
+      isPdf: file.isPdf,
       name: file.name,
       pathname: file.pathname
     }
