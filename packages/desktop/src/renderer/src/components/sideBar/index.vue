@@ -299,9 +299,6 @@ const handleLeftBottomClick = (name: string): void => {
   border-right: none !important;
 }
 
-:global(body.frosted-opaque) .side-bar {
-  background: var(--sideBarBgColor) !important;
-}
 
 .side-bar .left-column svg {
   color: var(--iconColor);
@@ -480,5 +477,17 @@ body.dark.frosted-opaque .sidebar-instant-tooltip-arrow {
 .sidebar-instant-tooltip-text {
   position: relative;
   z-index: 1;
+}
+</style>
+
+<style>
+body.frosted-opaque .side-bar {
+  background: var(--sideBarBgColor) !important;
+}
+</style>
+
+<style>
+body.frosted-opaque .side-bar {
+  background: var(--sideBarBgColor) !important;
 }
 </style>

@@ -247,15 +247,10 @@ export const usePreferencesStore = defineStore('preferences', {
         setLanguage(lang)
       }
 
-      if (!isOsx) {
-        this.frostedGlass = false
-      }
+      this.frostedGlass = false
 
       if (typeof document !== 'undefined' && document.body) {
-        document.body.classList.toggle(
-          'frosted-opaque',
-          !isOsx || this.frostedGlass === false
-        )
+        document.body.classList.add('frosted-opaque')
       }
 
       this.preferenceLoaded = true
@@ -271,7 +266,7 @@ export const usePreferencesStore = defineStore('preferences', {
     },
 
     ASK_FOR_USER_PREFERENCE(): void {
-      if (!isOsx && typeof document !== 'undefined' && document.body) {
+      if (typeof document !== 'undefined' && document.body) {
         document.body.classList.add('frosted-opaque')
       }
       window.electron.ipcRenderer.send('mt::ask-for-user-preference')
@@ -282,7 +277,7 @@ export const usePreferencesStore = defineStore('preferences', {
     },
 
     SET_SINGLE_PREFERENCE({ type, value }: SingleSetPreferencePayload): void {
-      if (type === 'frostedGlass' && !isOsx) {
+      if (type === 'frostedGlass') {
         value = false
       }
 
@@ -295,7 +290,7 @@ export const usePreferencesStore = defineStore('preferences', {
       }
 
       if (type === 'frostedGlass' && typeof document !== 'undefined' && document.body) {
-        document.body.classList.toggle('frosted-opaque', !isOsx || value === false)
+        document.body.classList.add('frosted-opaque')
       }
 
       // save to electron-store

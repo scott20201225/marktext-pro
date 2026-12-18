@@ -447,11 +447,6 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 
-:global(body.frosted-opaque) .minimap-popover {
-  background: var(--floatBgColor);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
 
 .minimap-popover-header {
   display: flex;
@@ -540,5 +535,21 @@ onBeforeUnmount(() => {
 .minimap-pop-leave-to {
   opacity: 0;
   transform: translateY(-50%) translateX(8px) scale(0.96);
+}
+</style>
+
+<style>
+body.frosted-opaque .minimap-popover {
+  background: var(--floatBgColor);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+</style>
+
+<style>
+body.frosted-opaque .minimap-popover {
+  background: var(--floatBgColor);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 </style>

@@ -45,16 +45,10 @@ class SettingWindow extends BaseWindow {
     winOptions.resizable = true
 
     // Enable native or custom/frameless window and titlebar
-    const { titleBarStyle, theme, frostedGlass } = preferences.getAll()
-    const useFrosted = frostedGlass === true
+    const { titleBarStyle, theme } = preferences.getAll()
     if (isOsx) {
       winOptions.trafficLightPosition = { x: 14, y: 13 }
-      if (useFrosted) {
-        winOptions.vibrancy = 'under-window'
-        winOptions.visualEffectState = 'active'
-      } else {
-        winOptions.vibrancy = undefined
-      }
+      winOptions.vibrancy = undefined
     } else {
       winOptions.titleBarStyle = 'default'
       if (isWindows || titleBarStyle === 'native') {
@@ -62,8 +56,7 @@ class SettingWindow extends BaseWindow {
       }
     }
 
-    winOptions.backgroundColor =
-      isOsx && useFrosted ? '#00000000' : this._getPreferredBackgroundColor(theme as string | undefined)
+    winOptions.backgroundColor = this._getPreferredBackgroundColor(theme as string | undefined)
     let win: BrowserWindow | null = (this.browserWindow = new BrowserWindow(winOptions))
 
     win.webContents.on('did-fail-load', (_event, code, desc, url) => {
