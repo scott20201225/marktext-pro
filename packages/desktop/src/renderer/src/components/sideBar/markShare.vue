@@ -324,7 +324,7 @@
               {{ rec.payloadKind === 'kdbx-stream' ? `🔐 ${rec.rootLabel}` : getRecordDisplayPath(rec) }}
             </span>
             <button
-              v-if="rec.direction === 'receive' && rec.state === 'completed' && rec.payloadKind === 'kdbx-stream'"
+              v-if="rec.direction === 'receive' && rec.state === 'completed' && rec.payloadKind === 'kdbx-stream' && kdbxRecordExistsMap[rec.id] === true"
               type="button"
               class="ms-rec-btn"
               @click="importKdbxStreamRecord(rec)"
@@ -347,11 +347,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import bus from '@/bus'
 import { useMarkShareStore } from '@/store/markShare'
 import { extractIpcErrorMessage } from '@/util/ipcError'
+import {
+  alertKdbxeFileDeleted,
+  ensureUnlockedKdbxVaultForImport
+} from '@/util/kdbxeClick'
 import type {
   MarkShareDevice,
   MarkShareHistoryRecord,
@@ -364,6 +368,7 @@ const markShareStore = useMarkShareStore()
 
 const activeTab = ref<'devices' | 'history'>('devices')
 const historyFilter = ref<'all' | 'send' | 'receive'>('all')
+const kdbxRecordExistsMap = ref<Record<string, boolean>>({})
 const dropHoverId = ref<string | null>(null)
 
 const editingSelfAlias = ref(false)
@@ -381,8 +386,57 @@ const localLanIpText = computed(() => {
   return preferred[0] || ips[0] || ''
 })
 
+const refreshKdbxHistoryAvailability = async (): Promise<void> => {
+  const candidates = markShareStore.history
+    .filter(
+      (rec) =>
+        rec.direction === 'receive' && rec.state === 'completed' && rec.payloadKind === 'kdbx-stream'
+    )
+    .map((rec) => ({
+      id: rec.id,
+      candidates: getKdbxRecordFileCandidates(rec)
+    }))
+  if (candidates.length === 0) {
+    kdbxRecordExistsMap.value = {}
+    return
+  }
+  try {
+    kdbxRecordExistsMap.value = await window.electron.ipcRenderer.invoke(
+      'mt::mark-share:check-kdbx-records',
+      candidates
+    )
+  } catch {
+    // Keep existing state if availability check fails transiently
+  }
+}
+
+const handleKdbxeDeletedEvent = (): void => {
+  void refreshKdbxHistoryAvailability()
+}
+
+watch(
+  () => markShareStore.history,
+  () => {
+    void refreshKdbxHistoryAvailability()
+  },
+  { deep: false }
+)
+
+watch(activeTab, (tab) => {
+  if (tab === 'history') {
+    void refreshKdbxHistoryAvailability()
+  }
+})
+
 onMounted(() => {
-  void markShareStore.init().then(() => markShareStore.refreshState())
+  bus.on('KDBX::kdbxe-deleted', handleKdbxeDeletedEvent)
+  void markShareStore.init().then(() => {
+    void markShareStore.refreshState().then(() => refreshKdbxHistoryAvailability())
+  })
+})
+
+onBeforeUnmount(() => {
+  bus.off('KDBX::kdbxe-deleted', handleKdbxeDeletedEvent)
 })
 
 const filteredHistory = computed(() => {
@@ -419,15 +473,48 @@ const getRecordOpenCandidates = (rec: MarkShareHistoryRecord): string[] => {
   ].filter((p): p is string => Boolean(p && p.trim()))
 }
 
+const getKdbxRecordFileCandidates = (rec: MarkShareHistoryRecord): string[] => {
+  return [
+    ...(Array.isArray(rec.savedPaths) ? rec.savedPaths : []),
+    rec.savedRootPath
+  ].filter((p): p is string => Boolean(p && p.trim()))
+}
+
 const openRecordFolder = (rec: MarkShareHistoryRecord): void => {
   const candidates = getRecordOpenCandidates(rec)
   if (candidates.length === 0) return
   void markShareStore.openPath(candidates)
 }
 
-const importKdbxStreamRecord = (rec: MarkShareHistoryRecord): void => {
+const importKdbxStreamRecord = async (rec: MarkShareHistoryRecord): Promise<void> => {
+  const resolved = await window.electron.ipcRenderer
+    .invoke('mt::mark-share:resolve-kdbx-import', {
+      offerId: rec.id,
+      candidates: getKdbxRecordFileCandidates(rec)
+    })
+    .catch(() => ({ exists: false as const }))
+
+  if (!resolved?.exists) {
+    kdbxRecordExistsMap.value = { ...kdbxRecordExistsMap.value, [rec.id]: false }
+    await alertKdbxeFileDeleted()
+    return
+  }
+
+  kdbxRecordExistsMap.value = { ...kdbxRecordExistsMap.value, [rec.id]: true }
+
+  if (!(await ensureUnlockedKdbxVaultForImport())) {
+    return
+  }
+
+  if (resolved.mode === 'file' && resolved.filePath) {
+    bus.emit('KDBX::open-share-import', {
+      importFilePath: resolved.filePath
+    })
+    return
+  }
+
   bus.emit('KDBX::open-share-import', {
-    streamOfferId: rec.id,
+    streamOfferId: resolved.streamOfferId || rec.id,
     label: rec.rootLabel,
     peerName: rec.peerDeviceName
   })
@@ -1124,6 +1211,8 @@ const onDeviceDrop = async (peerKey: string, e: DragEvent): Promise<void> => {
 }
 
 .ms-rec-path {
+  flex: 1;
+  min-width: 0;
   font-size: 10px;
   opacity: 0.65;
   overflow: hidden;
