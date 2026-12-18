@@ -46,7 +46,7 @@ class SettingWindow extends BaseWindow {
 
     // Enable native or custom/frameless window and titlebar
     const { titleBarStyle, theme, frostedGlass } = preferences.getAll()
-    const useFrosted = frostedGlass !== false
+    const useFrosted = frostedGlass === true
     if (isOsx) {
       winOptions.trafficLightPosition = { x: 14, y: 13 }
       if (useFrosted) {

@@ -131,7 +131,7 @@ class EditorWindow extends BaseWindow {
     } = preferences.getAll()
 
     // Enable native or custom/frameless window and titlebar
-    const useFrosted = frostedGlass !== false
+    const useFrosted = frostedGlass === true
     if (isOsx) {
       winOptions.trafficLightPosition = { x: 14, y: 13 }
       if (useFrosted) {
