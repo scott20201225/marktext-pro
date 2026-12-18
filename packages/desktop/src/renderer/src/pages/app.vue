@@ -107,6 +107,7 @@
           :word-count="drawioFile || mindMapFile || pdfFile || currentFile?.isPdf || currentFile?.isKdbx || currentFile?.isTerminal || currentFile?.isCodeFile ? null : wordCount"
         />
         <kdbx-create-dialog />
+        <kdbx-share-import-modal />
         <command-palette />
         <export-setting-dialog />
         <rename />
@@ -164,6 +165,7 @@ import MindMap from '@/components/mindmap/index.vue'
 import Pdf from '@/components/pdf/index.vue'
 import Kdbx from '@/components/kdbx/index.vue'
 import KdbxCreateDialog from '@/components/kdbx/createDialog.vue'
+import KdbxShareImportModal from '@/components/kdbx/KdbxShareImportModal.vue'
 import bus from '@/bus'
 import { DEFAULT_STYLE } from '@/config'
 import { useLayoutStore } from '@/store/layout'
