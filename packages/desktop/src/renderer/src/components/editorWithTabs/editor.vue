@@ -109,6 +109,7 @@ import {
   LinkTools,
   ParagraphFrontButton,
   ParagraphFrontMenu,
+  ParagraphInsertBar,
   ParagraphQuickInsertMenu,
   PreviewToolBar,
   TableChessboard,
@@ -219,6 +220,7 @@ interface MuyaChange {
 
 interface EditorContextState {
   hasTableSelection: boolean
+  isInEditor: boolean
 }
 
 interface EditorLinkContext {
@@ -227,9 +229,9 @@ interface EditorLinkContext {
   dirname: string
 }
 
-interface MarkNoteProWindow extends Window {
-  __MARKNOTEPRO_GET_EDITOR_CONTEXT_STATE__?: () => EditorContextState
-  __MARKNOTEPRO_GET_LINK_CONTEXT__?: (x: number, y: number) => EditorLinkContext | null
+interface MarkTextProWindow extends Window {
+  __MARKTEXTPRO_GET_EDITOR_CONTEXT_STATE__?: (x?: number, y?: number) => EditorContextState
+  __MARKTEXTPRO_GET_LINK_CONTEXT__?: (x: number, y: number) => EditorLinkContext | null
 }
 
 const props = defineProps<{
@@ -316,9 +318,27 @@ const imageViewerRef = ref<HTMLDivElement | null>(null)
 const rowInput = ref<InputNumberInstance | null>(null)
 const tableBatchEditInput = ref<HTMLTextAreaElement | null>(null)
 
-const getEditorContextState = (): EditorContextState => ({
-  hasTableSelection: !!editor.value?.editor?.selection?.table?.hasSelection
-})
+const getEditorContextState = (x?: number, y?: number): EditorContextState => {
+  const ed = editor.value
+  const domNode: HTMLElement | null = ed?.domNode ?? null
+  let isInEditor = false
+  if (
+    !sourceCode.value &&
+    domNode &&
+    domNode.isConnected &&
+    typeof x === 'number' &&
+    typeof y === 'number' &&
+    Number.isFinite(x) &&
+    Number.isFinite(y)
+  ) {
+    const elements = document.elementsFromPoint(x, y)
+    isInEditor = elements.some((el) => el === domNode || domNode.contains(el))
+  }
+  return {
+    hasTableSelection: !!ed?.editor?.selection?.table?.hasSelection,
+    isInEditor
+  }
+}
 
 // Non-reactive variables
 let printer: Printer | null = null
@@ -1741,8 +1761,23 @@ const handleFileChange = (payload: unknown) => {
   }
 }
 
-const handleInsertParagraph = (location: unknown) => {
-  editor.value && editor.value.insertParagraph(location)
+interface InsertParagraphPayload {
+  location?: 'before' | 'after'
+  fromContextMenu?: boolean
+  x?: number
+  y?: number
+}
+
+const handleInsertParagraph = (payload: unknown) => {
+  const ed = editor.value
+  if (!ed) return
+  if (payload && typeof payload === 'object') {
+    const { location = 'after', fromContextMenu = false, x, y } = payload as InsertParagraphPayload
+    const targetBlock = fromContextMenu ? ed.resolveContextMenuBlock?.(x, y) ?? null : null
+    ed.insertParagraph(location, '', false, targetBlock)
+    return
+  }
+  ed.insertParagraph(payload)
 }
 
 const blurEditor = () => {
@@ -1818,8 +1853,8 @@ const handleLanguageChanged = (newLocale?: unknown) => {
 const resizeObserverForEditor = new ResizeObserver(handleResetPaddingBottom)
 
 onMounted(() => {
-  ;(window as MarkNoteProWindow).__MARKNOTEPRO_GET_EDITOR_CONTEXT_STATE__ = getEditorContextState
-  ;(window as MarkNoteProWindow).__MARKNOTEPRO_GET_LINK_CONTEXT__ = getLinkContextAtPoint
+  ;(window as MarkTextProWindow).__MARKTEXTPRO_GET_EDITOR_CONTEXT_STATE__ = getEditorContextState
+  ;(window as MarkTextProWindow).__MARKTEXTPRO_GET_LINK_CONTEXT__ = getLinkContextAtPoint
 
   printer = new Printer()
   const ele = editorRef.value
@@ -1845,6 +1880,7 @@ onMounted(() => {
     Muya.use(InlineFormatToolbar)
     Muya.use(ParagraphFrontButton)
     Muya.use(ParagraphFrontMenu)
+    Muya.use(ParagraphInsertBar)
     Muya.use(PreviewToolBar)
     Muya.use(LinkTools, {
       jumpClick
@@ -2150,12 +2186,12 @@ onBeforeUnmount(() => {
     unlistenPinUpdate()
     unlistenPinUpdate = null
   }
-  const appWindow = window as MarkNoteProWindow
-  if (appWindow.__MARKNOTEPRO_GET_EDITOR_CONTEXT_STATE__ === getEditorContextState) {
-    delete appWindow.__MARKNOTEPRO_GET_EDITOR_CONTEXT_STATE__
+  const appWindow = window as MarkTextProWindow
+  if (appWindow.__MARKTEXTPRO_GET_EDITOR_CONTEXT_STATE__ === getEditorContextState) {
+    delete appWindow.__MARKTEXTPRO_GET_EDITOR_CONTEXT_STATE__
   }
-  if (appWindow.__MARKNOTEPRO_GET_LINK_CONTEXT__ === getLinkContextAtPoint) {
-    delete appWindow.__MARKNOTEPRO_GET_LINK_CONTEXT__
+  if (appWindow.__MARKTEXTPRO_GET_LINK_CONTEXT__ === getLinkContextAtPoint) {
+    delete appWindow.__MARKTEXTPRO_GET_LINK_CONTEXT__
   }
 
   bus.off('file-loaded', setMarkdownToEditor)
@@ -2300,18 +2336,22 @@ onBeforeUnmount(() => {
 body:has(.editor-wrapper.source) .mu-front-button-wrapper,
 body:has(.editor-wrapper.source) .mu-front-button,
 body:has(.editor-wrapper.source) .mu-front-menu,
+body:has(.editor-wrapper.source) .mu-insert-bar-wrapper,
 body:has(.editor-wrapper.source) .mu-float-wrapper,
 body:has(.source-code) .mu-front-button-wrapper,
 body:has(.source-code) .mu-front-button,
 body:has(.source-code) .mu-front-menu,
+body:has(.source-code) .mu-insert-bar-wrapper,
 body:has(.source-code) .mu-float-wrapper,
 body:has(.normal-code-editor) .mu-front-button-wrapper,
 body:has(.normal-code-editor) .mu-front-button,
 body:has(.normal-code-editor) .mu-front-menu,
+body:has(.normal-code-editor) .mu-insert-bar-wrapper,
 body:has(.normal-code-editor) .mu-float-wrapper,
 body:has(.code-file-open) .mu-front-button-wrapper,
 body:has(.code-file-open) .mu-front-button,
 body:has(.code-file-open) .mu-front-menu,
+body:has(.code-file-open) .mu-insert-bar-wrapper,
 body:has(.code-file-open) .mu-float-wrapper {
   display: none !important;
   visibility: hidden !important;
