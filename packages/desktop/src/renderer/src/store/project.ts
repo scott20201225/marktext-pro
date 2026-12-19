@@ -3,6 +3,12 @@ import { defineStore } from 'pinia'
 import { ElMessageBox } from 'element-plus'
 import { t } from '../i18n'
 import {
+  SIDEBAR_MOVE_TO_TRASH_KEYS,
+  SIDEBAR_TRASH_DIR_CONFIRM_KEYS,
+  SIDEBAR_TRASH_FILE_CONFIRM_KEYS,
+  pickOsLocaleKey
+} from '@shared/platformTerms'
+import {
   addFile,
   unlinkFile,
   addDirectory,
@@ -481,8 +487,13 @@ export const useProjectStore = defineStore('project', () => {
       const itemName = String(item.name || window.path.basename(pathname))
       try {
         await ElMessageBox.confirm(
-          t(isDirectory ? 'contextMenu.sideBar.deleteDirectoryConfirm' : 'contextMenu.sideBar.deleteFileConfirm', { name: itemName }),
-          t('contextMenu.sideBar.delete'),
+          t(
+            pickOsLocaleKey(
+              isDirectory ? SIDEBAR_TRASH_DIR_CONFIRM_KEYS : SIDEBAR_TRASH_FILE_CONFIRM_KEYS
+            ),
+            { name: itemName }
+          ),
+          t(pickOsLocaleKey(SIDEBAR_MOVE_TO_TRASH_KEYS)),
           {
             confirmButtonText: t('common.ok'),
             cancelButtonText: t('common.cancel'),
