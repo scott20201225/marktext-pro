@@ -507,7 +507,8 @@ export const useProjectStore = defineStore('project', () => {
 
       const editorStore = useEditorStore()
       try {
-        await window.electron.ipcRenderer.invoke('mt::fs-trash-item', pathname)
+        const deleted = await window.electron.ipcRenderer.invoke('mt::fs-trash-item', pathname)
+        if (deleted === false) return
         editorStore.CLOSE_TABS_BY_PATH(pathname)
         if (projectTree.value) {
           if (isDirectory) {
