@@ -596,6 +596,7 @@ export class ScrollPage extends Parent {
         const prevMinHeight = this._dehydratedBlocks.get(block) ?? '';
         const lockedHeight = block.domNode?.style.minHeight || '';
         const fresh = this._createTopLevelBlock(state);
+        adoptStateSlug(block, fresh);
         if (fresh.blockName === 'diagram' && fresh.domNode && lockedHeight) {
             fresh.domNode.dataset.muKeepMinHeight = prevMinHeight;
             fresh.domNode.style.minHeight = lockedHeight;

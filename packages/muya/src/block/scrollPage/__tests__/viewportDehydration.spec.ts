@@ -311,15 +311,23 @@ describe('ScrollPage 1x5 viewport dehydration and selection/copy locks', () => {
             toJSON: () => ({}),
         });
         const oldHeadingEl = headingBefore.domNode;
+        const tocBeforeDehydrate = muya.getTOC();
         scrollObserver.trigger([{ target: oldHeadingEl, isIntersecting: false }]);
         await flushRaf();
         expect(oldHeadingEl.dataset.muDehydrated).toBe('1');
+
+        // TOC must still keep non-empty heading titles and matching slugs while heading is dehydrated
+        const tocWhileDehydrated = muya.getTOC();
+        expect(tocWhileDehydrated.length).toBe(tocBeforeDehydrate.length);
+        expect(tocWhileDehydrated.every(item => item.content.length > 0)).toBe(true);
+        expect(tocWhileDehydrated.map(i => i.slug)).toEqual(tocBeforeDehydrate.map(i => i.slug));
 
         const hydratedEl = muya.hydrateBlockElement(oldHeadingEl);
         expect(hydratedEl).toBeTruthy();
         expect(hydratedEl).not.toBe(oldHeadingEl);
         expect((hydratedEl as Element).isConnected).toBe(true);
         expect(oldHeadingEl.isConnected).toBe(false);
+        expect(muya.getTOC().map(i => i.slug)).toEqual(tocBeforeDehydrate.map(i => i.slug));
         expect(jsonChanges).toBe(0);
     });
 });

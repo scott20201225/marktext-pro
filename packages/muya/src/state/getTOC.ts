@@ -28,10 +28,10 @@ export function stableSlug(target: object): string {
     return slug;
 }
 
-export function adoptStateSlug(state: TState, block: Parent): void {
-    const existing = slugCache.get(state);
-    if (existing != null && !slugCache.has(block)) {
-        slugCache.set(block, existing);
+export function adoptStateSlug(source: object, target: Parent): void {
+    const existing = slugCache.get(source);
+    if (existing != null && !slugCache.has(target)) {
+        slugCache.set(target, existing);
     }
 }
 
@@ -81,9 +81,15 @@ export function getTOC(muya: Muya): ITocItem[] {
 
         const block = node as IHeadingBlock;
         const head = block.children.head as Content | null;
-        const text = head?.text ?? '';
+        let text = head?.text;
+        let lvl = block.meta.level;
+        if (text == null) {
+            const state = scrollPage.getTopLevelBlockState(block) as IAtxHeadingState | ISetextHeadingState;
+            text = state?.text ?? '';
+            lvl = state?.meta?.level ?? lvl;
+        }
 
-        items.push(buildTocItem(muya, blockName, text, block.meta.level, block));
+        items.push(buildTocItem(muya, blockName, text, lvl, block));
     }
 
     // Include headings from not-yet-mounted segmented-render tail states so
