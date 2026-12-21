@@ -119,6 +119,8 @@ export class ScrollPage extends Parent {
     private _observedFirst: Parent | null = null;
     private _observedLast: Parent | null = null;
     private _lastObservedScrollTop = 0;
+    private _coarseWindowFallback = false;
+    private _observeRefreshRafId: number | null = null;
     private _pendingEvictBlocks = new Set<Parent>();
     private _pendingHydrateBlocks = new Map<Parent, boolean>();
     private _dehydratedBlocks = new Map<Parent, string>();
@@ -520,7 +522,7 @@ export class ScrollPage extends Parent {
             this._lastObservedScrollTop = Math.max(0, scrollEl.scrollTop || 0);
             this._scrollIdleHandler = () => {
                 this._isActivelyScrolling = true;
-                this._refreshObservedWindow(scrollEl);
+                this._scheduleObservedWindowRefresh(scrollEl);
                 if (this._evictScrollTimer !== null) {
                     clearTimeout(this._evictScrollTimer);
                 }
@@ -733,6 +735,7 @@ export class ScrollPage extends Parent {
         const range = this._findCoarseWindowRange(blocks, bounds.top, bounds.bottom);
         if (!range) {
             // Geometry unavailable (e.g. zero-height test DOM): keep legacy full observation.
+            this._coarseWindowFallback = true;
             this._pendingEvictBlocks.clear();
             for (const block of Array.from(this._observedBlocks)) {
                 if (block.domNode)
@@ -745,6 +748,7 @@ export class ScrollPage extends Parent {
             this._observedLast = blocks[blocks.length - 1] ?? null;
             return;
         }
+        this._coarseWindowFallback = false;
 
         const desired = new Set<Parent>();
         for (let i = range.start; i <= range.end; i++)
@@ -780,8 +784,24 @@ export class ScrollPage extends Parent {
         this._observedLast = blocks[range.end] ?? null;
     }
 
+    private _scheduleObservedWindowRefresh(scrollEl: HTMLElement): void {
+        if (this._observeRefreshRafId !== null)
+            return;
+        const schedule = typeof requestAnimationFrame === 'function'
+            ? requestAnimationFrame
+            : (cb: () => void) => setTimeout(cb, 0) as unknown as number;
+
+        this._observeRefreshRafId = schedule(() => {
+            this._observeRefreshRafId = null;
+            if (!this.muya.isDestroyed && this._viewportWindowEnabled && this._viewportObserver)
+                this._refreshObservedWindow(scrollEl);
+        });
+    }
+
     private _refreshObservedWindow(scrollEl: HTMLElement): void {
         if (!this._viewportWindowEnabled || !this._viewportObserver || this.muya.isDestroyed)
+            return;
+        if (this._coarseWindowFallback)
             return;
         const bounds = this._getCoarseWindowBounds(scrollEl);
         const scrollTop = Math.max(0, scrollEl.scrollTop || 0);
@@ -806,7 +826,14 @@ export class ScrollPage extends Parent {
             if (!dom)
                 break;
             const rect = dom.getBoundingClientRect();
-            if ((rect.height <= 0 && rect.width <= 0) || rect.top > bounds.bottom)
+            if (!rect)
+                break;
+            if (rect.height <= 0 && rect.width <= 0) {
+                this._observeBlock(next);
+                last = next;
+                continue;
+            }
+            if (rect.top > bounds.bottom)
                 break;
             this._observeBlock(next);
             last = next;
@@ -822,7 +849,14 @@ export class ScrollPage extends Parent {
             if (!dom)
                 break;
             const rect = dom.getBoundingClientRect();
-            if ((rect.height <= 0 && rect.width <= 0) || rect.bottom < bounds.top)
+            if (!rect)
+                break;
+            if (rect.height <= 0 && rect.width <= 0) {
+                this._observeBlock(prev);
+                first = prev;
+                continue;
+            }
+            if (rect.bottom < bounds.top)
                 break;
             this._observeBlock(prev);
             first = prev;
@@ -863,6 +897,17 @@ export class ScrollPage extends Parent {
     private _observeTopLevelBatch(nodes: Parent[]): void {
         if (!this._viewportObserver)
             return;
+        if (this._coarseWindowFallback) {
+            for (const node of nodes) {
+                this._pendingEvictBlocks.delete(node);
+                this._observeBlock(node);
+            }
+            if (!this._observedFirst)
+                this._observedFirst = nodes[0] ?? null;
+            if (nodes.length > 0)
+                this._observedLast = nodes[nodes.length - 1];
+            return;
+        }
         this._refreshObservedWindow(this._getScrollContainer() || this.muya.domNode);
         for (const node of nodes) {
             if (this._observedBlocks.has(node) || this._dehydratedBlocks.has(node))
@@ -991,6 +1036,10 @@ export class ScrollPage extends Parent {
             cancelAnimationFrame(this._hydrateRafId);
         }
         this._hydrateRafId = null;
+        if (this._observeRefreshRafId !== null && typeof cancelAnimationFrame === 'function') {
+            cancelAnimationFrame(this._observeRefreshRafId);
+        }
+        this._observeRefreshRafId = null;
         if (this._evictScrollTimer !== null) {
             clearTimeout(this._evictScrollTimer);
             this._evictScrollTimer = null;
@@ -1013,6 +1062,7 @@ export class ScrollPage extends Parent {
         this._observedFirst = null;
         this._observedLast = null;
         this._lastObservedScrollTop = 0;
+        this._coarseWindowFallback = false;
         this._pendingEvictBlocks.clear();
         this._pendingHydrateBlocks.clear();
         this._dehydratedBlocks.clear();
