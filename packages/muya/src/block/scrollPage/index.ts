@@ -34,12 +34,17 @@ const SCROLL_MIN_BLOCKS_PER_CHUNK = 4;
 const VIEWPORT_HALF_BUFFER_SCREENS = 3;
 const VIEWPORT_TOTAL_BUFFER_SCREENS = VIEWPORT_HALF_BUFFER_SCREENS * 2;
 const EVICT_BATCH_LIMIT = 40;
+const EVICT_TIME_BUDGET_MS = 5;
+const EVICT_MIN_PER_FRAME = 4;
 const MID_SCROLL_EVICT_THRESHOLD = 600;
 const HYDRATE_SYNC_FAST_COUNT = 8;
 const HYDRATE_TIME_BUDGET_MS = 6;
 const HYDRATE_MIN_PER_FRAME = 6;
 const VIEWPORT_RESIZE_REBUILD_DELTA_PX = 80;
 const VIEWPORT_WIDTH_INVALIDATE_DELTA_PX = 40;
+const OBSERVE_HEADROOM_SCREENS = 2;
+const OBSERVE_RETIRE_EXTRA_SCREENS = 1;
+const OBSERVE_JUMP_REBUILD_SCREENS = 3;
 
 function cleanupSubtreeObserversForDehydration(root: TreeNode): void {
     const stack: TreeNode[] = [root];
@@ -108,6 +113,12 @@ export class ScrollPage extends Parent {
     private _lastViewportWidth = 0;
     private _windowTopScreens = 0;
     private _windowBottomScreens = VIEWPORT_TOTAL_BUFFER_SCREENS;
+    private _windowTopPx = 0;
+    private _windowBottomPx = 0;
+    private _observedBlocks = new Set<Parent>();
+    private _observedFirst: Parent | null = null;
+    private _observedLast: Parent | null = null;
+    private _lastObservedScrollTop = 0;
     private _pendingEvictBlocks = new Set<Parent>();
     private _pendingHydrateBlocks = new Map<Parent, boolean>();
     private _dehydratedBlocks = new Map<Parent, string>();
@@ -506,8 +517,10 @@ export class ScrollPage extends Parent {
 
         const scrollEl = this._getScrollContainer();
         if (scrollEl && !this._scrollIdleHandler) {
+            this._lastObservedScrollTop = Math.max(0, scrollEl.scrollTop || 0);
             this._scrollIdleHandler = () => {
                 this._isActivelyScrolling = true;
+                this._refreshObservedWindow(scrollEl);
                 if (this._evictScrollTimer !== null) {
                     clearTimeout(this._evictScrollTimer);
                 }
@@ -531,12 +544,18 @@ export class ScrollPage extends Parent {
 
         this._viewportObserver?.disconnect();
         this._viewportObserver = null;
-        // Drop stale pending eviction candidates from the previous window bounds so
-        // the rebuilt observer's fresh callbacks repopulate truly offscreen blocks.
-        this._pendingEvictBlocks.clear();
+        const previousObserved = Array.from(this._observedBlocks);
+        // Re-observation is now limited to the coarse window around the viewport, so
+        // keep already queued eviction candidates and filter them against the new
+        // window inside `_rebuildObservedWindow` instead of dropping them.
+        this._observedBlocks.clear();
+        this._observedFirst = null;
+        this._observedLast = null;
         const { topScreens, bottomScreens, topPx, bottomPx } = this._getViewportMargins(root);
         this._windowTopScreens = topScreens;
         this._windowBottomScreens = bottomScreens;
+        this._windowTopPx = topPx;
+        this._windowBottomPx = bottomPx;
 
         this._viewportObserver = new IntersectionObserver(
             (entries) => {
@@ -587,10 +606,8 @@ export class ScrollPage extends Parent {
             },
         );
 
-        for (const child of this.children.iterator()) {
-            const node = child as Parent;
-            if (node.domNode)
-                this._viewportObserver.observe(node.domNode);
+        if (this._viewportObserver) {
+            this._rebuildObservedWindow(root, previousObserved);
         }
     }
 
@@ -612,12 +629,245 @@ export class ScrollPage extends Parent {
         this._createViewportObserver(root);
     }
 
+    private _observeBlock(block: Parent): void {
+        if (!this._viewportObserver || this._observedBlocks.has(block))
+            return;
+        const dom = block.domNode;
+        if (!dom)
+            return;
+        this._viewportObserver.observe(dom);
+        this._observedBlocks.add(block);
+    }
+
+    private _queueEvictIfEligible(block: Parent): void {
+        if (block.parent !== this || this._dehydratedBlocks.has(block))
+            return;
+        const activeOutMost = this.muya.editor?.activeContentBlock?.outMostBlock ?? null;
+        const menuOutMost = this.muya.editor?.contextMenuAnchor?.outMostBlock ?? null;
+        if (block !== activeOutMost && block !== menuOutMost)
+            this._pendingEvictBlocks.add(block);
+    }
+
+    private _unobserveBlock(block: Parent): void {
+        if (!this._observedBlocks.has(block))
+            return;
+        const dom = block.domNode;
+        if (dom)
+            this._viewportObserver?.unobserve(dom);
+        this._observedBlocks.delete(block);
+        this._pendingHydrateBlocks.delete(block);
+        this._queueEvictIfEligible(block);
+    }
+
+    private _getCoarseWindowBounds(root: HTMLElement): { top: number; bottom: number; height: number } {
+        const rect = root.getBoundingClientRect();
+        const height = root.clientHeight || this._lastViewportHeight || 800;
+        const headroom = Math.round(height * OBSERVE_HEADROOM_SCREENS);
+        return {
+            top: rect.top - this._windowTopPx - headroom,
+            bottom: rect.bottom + this._windowBottomPx + headroom,
+            height,
+        };
+    }
+
+    private _findCoarseWindowRange(
+        blocks: Parent[],
+        coarseTop: number,
+        coarseBottom: number,
+    ): { start: number; end: number } | null {
+        if (blocks.length === 0)
+            return null;
+        const probe = blocks[blocks.length >> 1]?.domNode?.getBoundingClientRect();
+        if (!probe || probe.height <= 0)
+            return null;
+
+        let lo = 0;
+        let hi = blocks.length - 1;
+        let start = blocks.length;
+        while (lo <= hi) {
+            const idx = (lo + hi) >> 1;
+            const rect = blocks[idx]?.domNode?.getBoundingClientRect();
+            if (!rect || rect.height <= 0)
+                return null;
+            if (rect.bottom >= coarseTop) {
+                start = idx;
+                hi = idx - 1;
+            }
+            else {
+                lo = idx + 1;
+            }
+        }
+        if (start >= blocks.length)
+            return null;
+
+        lo = 0;
+        hi = blocks.length - 1;
+        let end = -1;
+        while (lo <= hi) {
+            const idx = (lo + hi) >> 1;
+            const rect = blocks[idx]?.domNode?.getBoundingClientRect();
+            if (!rect || rect.height <= 0)
+                return null;
+            if (rect.top <= coarseBottom) {
+                end = idx;
+                lo = idx + 1;
+            }
+            else {
+                hi = idx - 1;
+            }
+        }
+        if (end < start)
+            return null;
+        return { start, end };
+    }
+
+    private _rebuildObservedWindow(
+        root: HTMLElement,
+        previousObserved: Parent[] = Array.from(this._observedBlocks),
+    ): void {
+        if (!this._viewportObserver)
+            return;
+        const bounds = this._getCoarseWindowBounds(root);
+        const blocks = Array.from(this.children.iterator()) as Parent[];
+        this._lastObservedScrollTop = Math.max(0, root.scrollTop || 0);
+        const range = this._findCoarseWindowRange(blocks, bounds.top, bounds.bottom);
+        if (!range) {
+            // Geometry unavailable (e.g. zero-height test DOM): keep legacy full observation.
+            this._pendingEvictBlocks.clear();
+            for (const block of Array.from(this._observedBlocks)) {
+                if (block.domNode)
+                    this._viewportObserver.unobserve(block.domNode);
+            }
+            this._observedBlocks.clear();
+            for (const block of blocks)
+                this._observeBlock(block);
+            this._observedFirst = blocks[0] ?? null;
+            this._observedLast = blocks[blocks.length - 1] ?? null;
+            return;
+        }
+
+        const desired = new Set<Parent>();
+        for (let i = range.start; i <= range.end; i++)
+            desired.add(blocks[i]);
+
+        // Blocks inside the new window must not be evicted by a stale pending entry.
+        for (const block of desired)
+            this._pendingEvictBlocks.delete(block);
+
+        // Only blocks that were observed in the previous window can have been
+        // hydrated offscreen; queue just those instead of scanning every block.
+        for (const block of previousObserved) {
+            if (desired.has(block) && block.parent === this)
+                continue;
+            if (this._observedBlocks.has(block))
+                this._unobserveBlock(block);
+            else
+                this._queueEvictIfEligible(block);
+        }
+
+        // Initial window setup: queue hydrated blocks outside the coarse window
+        // that never went through the observer yet (at most the initial sync batch).
+        if (previousObserved.length === 0 && this._pendingEvictBlocks.size === 0) {
+            for (const block of blocks) {
+                if (!desired.has(block))
+                    this._queueEvictIfEligible(block);
+            }
+        }
+
+        for (let i = range.start; i <= range.end; i++)
+            this._observeBlock(blocks[i]);
+        this._observedFirst = blocks[range.start] ?? null;
+        this._observedLast = blocks[range.end] ?? null;
+    }
+
+    private _refreshObservedWindow(scrollEl: HTMLElement): void {
+        if (!this._viewportWindowEnabled || !this._viewportObserver || this.muya.isDestroyed)
+            return;
+        const bounds = this._getCoarseWindowBounds(scrollEl);
+        const scrollTop = Math.max(0, scrollEl.scrollTop || 0);
+        const jump = Math.abs(scrollTop - this._lastObservedScrollTop);
+        if (
+            !this._observedFirst
+            || !this._observedLast
+            || this._observedFirst.parent !== this
+            || this._observedLast.parent !== this
+            || jump > Math.round(bounds.height * OBSERVE_JUMP_REBUILD_SCREENS)
+        ) {
+            this._rebuildObservedWindow(scrollEl);
+            return;
+        }
+
+        let last: Parent | null = this._observedLast;
+        while (last) {
+            const next = last.next as Parent | null;
+            if (!next || next.parent !== this)
+                break;
+            const dom = next.domNode;
+            if (!dom)
+                break;
+            const rect = dom.getBoundingClientRect();
+            if ((rect.height <= 0 && rect.width <= 0) || rect.top > bounds.bottom)
+                break;
+            this._observeBlock(next);
+            last = next;
+        }
+        this._observedLast = last;
+
+        let first: Parent | null = this._observedFirst;
+        while (first) {
+            const prev = first.prev as Parent | null;
+            if (!prev || prev.parent !== this)
+                break;
+            const dom = prev.domNode;
+            if (!dom)
+                break;
+            const rect = dom.getBoundingClientRect();
+            if ((rect.height <= 0 && rect.width <= 0) || rect.bottom < bounds.top)
+                break;
+            this._observeBlock(prev);
+            first = prev;
+        }
+        this._observedFirst = first;
+
+        const retireMargin = Math.round(bounds.height * OBSERVE_RETIRE_EXTRA_SCREENS);
+        const retireTop = bounds.top - retireMargin;
+        const retireBottom = bounds.bottom + retireMargin;
+        let curFirst: Parent | null = this._observedFirst;
+        while (curFirst) {
+            const rect = curFirst.domNode?.getBoundingClientRect();
+            if (!rect || rect.bottom >= retireTop)
+                break;
+            const next = curFirst.next as Parent | null;
+            this._unobserveBlock(curFirst);
+            curFirst = next && next.parent === this ? next : null;
+        }
+        this._observedFirst = curFirst;
+        let curLast: Parent | null = this._observedLast;
+        while (curLast) {
+            const rect = curLast.domNode?.getBoundingClientRect();
+            if (!rect || rect.top <= retireBottom)
+                break;
+            const prev = curLast.prev as Parent | null;
+            this._unobserveBlock(curLast);
+            curLast = prev && prev.parent === this ? prev : null;
+        }
+        this._observedLast = curLast;
+
+        if (!this._observedFirst || !this._observedLast) {
+            this._rebuildObservedWindow(scrollEl);
+            return;
+        }
+        this._lastObservedScrollTop = scrollTop;
+    }
+
     private _observeTopLevelBatch(nodes: Parent[]): void {
         if (!this._viewportObserver)
             return;
+        this._refreshObservedWindow(this._getScrollContainer() || this.muya.domNode);
         for (const node of nodes) {
-            if (node.domNode)
-                this._viewportObserver.observe(node.domNode);
+            if (this._observedBlocks.has(node) || this._dehydratedBlocks.has(node))
+                continue;
+            this._queueEvictIfEligible(node);
         }
     }
 
@@ -666,17 +916,39 @@ export class ScrollPage extends Parent {
             idx++;
         }
 
+        const scrollEl = this._getScrollContainer();
+        const scrollRect = scrollEl ? scrollEl.getBoundingClientRect() : null;
         const visibleTargets: Parent[] = [];
-        const bufferTargets: Parent[] = [];
-        for (const [block, inViewport] of this._pendingHydrateBlocks) {
+        const bufferTargets: Array<{ block: Parent; distance: number }> = [];
+        for (const [block, storedInViewport] of this._pendingHydrateBlocks) {
+            let inViewport = storedInViewport;
+            let distance = 0;
+            const dom = block.domNode;
+            if (scrollRect && dom) {
+                const rect = dom.getBoundingClientRect();
+                if (rect && (rect.height > 0 || rect.width > 0)) {
+                    inViewport = rect.bottom >= scrollRect.top - 40 && rect.top <= scrollRect.bottom + 40;
+                    distance = rect.bottom < scrollRect.top
+                        ? scrollRect.top - rect.bottom
+                        : rect.top > scrollRect.bottom
+                            ? rect.top - scrollRect.bottom
+                            : 0;
+                }
+            }
             if (inViewport)
                 visibleTargets.push(block);
             else
-                bufferTargets.push(block);
+                bufferTargets.push({ block, distance });
         }
-        const orderedTargets = visibleTargets.length > 0 && bufferTargets.length > 0
-            ? [...visibleTargets, ...bufferTargets]
-            : visibleTargets.length > 0 ? visibleTargets : bufferTargets;
+        const byDocumentOrder = (a: Parent, b: Parent): number =>
+            (indexByBlock.get(a) ?? 0) - (indexByBlock.get(b) ?? 0);
+        visibleTargets.sort(byDocumentOrder);
+        // Hydrate whichever buffered block is closest to the current viewport first.
+        // This makes reverse scrolling symmetric with forward scrolling and also
+        // promotes large blocks (tables/diagrams) that already overlap the viewport
+        // even if their first IntersectionObserver callback arrived while buffered.
+        bufferTargets.sort((a, b) => a.distance - b.distance || byDocumentOrder(a.block, b.block));
+        const orderedTargets = [...visibleTargets, ...bufferTargets.map(item => item.block)];
 
         let hydratedHeading = false;
         const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -737,6 +1009,10 @@ export class ScrollPage extends Parent {
             document.removeEventListener('selectionchange', this._selectionChangeHandler);
         }
         this._selectionChangeHandler = null;
+        this._observedBlocks.clear();
+        this._observedFirst = null;
+        this._observedLast = null;
+        this._lastObservedScrollTop = 0;
         this._pendingEvictBlocks.clear();
         this._pendingHydrateBlocks.clear();
         this._dehydratedBlocks.clear();
@@ -778,12 +1054,18 @@ export class ScrollPage extends Parent {
 
         const activeOutMost = this.muya.editor?.activeContentBlock?.outMostBlock ?? null;
         const menuOutMost = this.muya.editor?.contextMenuAnchor?.outMostBlock ?? null;
+        const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
         let processed = 0;
 
         this._withScrollAnchorPreserved(() => {
             for (const block of Array.from(this._pendingEvictBlocks)) {
                 if (processed >= EVICT_BATCH_LIMIT)
                     break;
+                if (processed >= EVICT_MIN_PER_FRAME) {
+                    const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - start;
+                    if (elapsed >= EVICT_TIME_BUDGET_MS)
+                        break;
+                }
 
                 this._pendingEvictBlocks.delete(block);
                 if (
@@ -800,8 +1082,8 @@ export class ScrollPage extends Parent {
             }
         });
 
-        // If any non-dehydrated offscreen blocks remain eligible, yield to next frame.
-        if (processed >= EVICT_BATCH_LIMIT && this._pendingEvictBlocks.size > 0) {
+        // If any eligible offscreen blocks remain, yield to the next frame.
+        if (this._pendingEvictBlocks.size > 0) {
             this._scheduleEvictSweep();
         }
     }
@@ -846,16 +1128,31 @@ export class ScrollPage extends Parent {
             fresh.domNode.dataset.muKeepMinHeight = prevMinHeight;
             fresh.domNode.style.minHeight = lockedHeight;
         }
+        const wasObserved = this._observedBlocks.has(block);
         if (block.domNode)
             this._viewportObserver?.unobserve(block.domNode);
+        this._observedBlocks.delete(block);
 
         this._dehydratedBlocks.delete(block);
         this._pendingEvictBlocks.delete(block);
         this._pendingHydrateBlocks.delete(block);
         block.replaceWith(fresh, 'api');
 
-        if (fresh.domNode)
+        if (fresh.domNode) {
             this._viewportObserver?.observe(fresh.domNode);
+            this._observedBlocks.add(fresh);
+        }
+        if (wasObserved) {
+            if (this._observedFirst === block)
+                this._observedFirst = fresh;
+            if (this._observedLast === block)
+                this._observedLast = fresh;
+        }
+        else if (!this._observedFirst) {
+            this._observedFirst = fresh;
+        }
+        if (this._observedFirst && !this._observedLast)
+            this._observedLast = fresh;
 
         return fresh;
     }
