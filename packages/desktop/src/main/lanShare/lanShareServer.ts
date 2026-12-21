@@ -1356,6 +1356,7 @@ export class LanShareServer {
   var current = ${currentChunk};
   var total = ${totalChunks};
   var loading = false;
+  var inFlightPromise = null;
   var loadedAll = current >= total;
   var fileId = ${safeJsonForInlineScript(fileId)};
   var token = ${safeJsonForInlineScript(segmentOpts!.token || '')};
@@ -1616,45 +1617,62 @@ export class LanShareServer {
   }
 
   function loadChunk(chunkNum) {
-    if (loading || loadedAll || chunkNum > total) return Promise.resolve();
+    if (loading || loadedAll || chunkNum > total) return inFlightPromise || Promise.resolve(loadedAll);
     loading = true;
     var failed = false;
-    return fetch('/api/preview/' + encodeURIComponent(fileId) + '?format=fragment&chunk=' + chunkNum + tokenPart)
+    var req = fetch('/api/preview/' + encodeURIComponent(fileId) + '?format=fragment&chunk=' + chunkNum + tokenPart)
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
       .then(function (html) {
         appendSegmentHtml(html);
         current = chunkNum;
         if (current >= total) loadedAll = true;
         updateStatus();
+        return true;
       })
       .catch(function () {
         failed = true;
         showSentinelRetry(chunkNum);
+        return false;
       })
       .finally(function () {
         loading = false;
+        inFlightPromise = null;
         if (!failed && !loadedAll && sentinel && isNearBottom()) {
           loadChunk(current + 1);
         }
       });
+    inFlightPromise = req;
+    return req;
   }
 
   function loadRemaining() {
-    if (loading || loadedAll) return Promise.resolve();
+    if (loadedAll) return Promise.resolve(true);
+    if (loading && inFlightPromise) {
+      return inFlightPromise.then(function (ok) {
+        return ok === false ? false : loadRemaining();
+      });
+    }
     loading = true;
     var start = current + 1;
-    return fetch('/api/preview/' + encodeURIComponent(fileId) + '?format=fragment&from=' + start + '&to=all' + tokenPart)
+    var req = fetch('/api/preview/' + encodeURIComponent(fileId) + '?format=fragment&from=' + start + '&to=all' + tokenPart)
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
       .then(function (html) {
         appendSegmentHtml(html);
         current = total;
         loadedAll = true;
         updateStatus();
+        return true;
       })
       .catch(function () {
         showSentinelRetry(current + 1);
+        return false;
       })
-      .finally(function () { loading = false; });
+      .finally(function () {
+        loading = false;
+        inFlightPromise = null;
+      });
+    inFlightPromise = req;
+    return req;
   }
 
   function isNearBottom() {
@@ -1777,7 +1795,11 @@ export class LanShareServer {
         e.preventDefault();
         findOrPrintLock = true;
         hydrateAllChunks();
-        loadRemaining().then(function () {
+        loadRemaining().then(function (ok) {
+          if (!ok) {
+            findOrPrintLock = false;
+            return;
+          }
           if (article && window.getSelection && document.createRange) {
             var r = document.createRange();
             r.selectNodeContents(article);
@@ -1787,6 +1809,8 @@ export class LanShareServer {
               s.addRange(r);
             }
           }
+          // Release lock cleanly once selection clears so 1x5 dehydration resumes later.
+          findOrPrintLock = false;
         });
       } else if (!loadedAll || (article && article.querySelector('.article-chunk[data-dehydrated="1"]'))) {
         e.preventDefault();

@@ -231,7 +231,6 @@ class JSONState {
         const prevDoc = this.getState();
         this._apply(op);
         this._lastContentLength = 0;
-        this._lastContentLength = 0;
         // TODO: remove doc in future
         const doc = this.getState();
         debug.log(JSON.stringify(op));
