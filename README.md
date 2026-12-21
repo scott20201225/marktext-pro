@@ -63,7 +63,7 @@ An overview centered on open-filesystem Markdown editing with built-in complemen
 
 **MarkTextPro** is a **local-first open-filesystem Markdown editor and workbench**: without imposing notebook hierarchies, the left sidebar maps real disk folder trees and opens standalone external files directly—ideal for repositories and project docs—while integrating complementary offline editors, KDBX/SSH tooling, LAN transfer, and Git synchronization.
 
-Its sibling **[MarkNotePro](https://github.com/scott20201225/marknote-pro)** is a **local-first Markdown note-taking app &amp; structured knowledge workbench** tailored for hierarchical workspaces and long-term notes. Visual comparison of the same directory opened in both products:
+Its former sibling **[MarkNotePro](https://github.com/scott20201225/marknote-pro)** concluded active development at **`v1.4.5` (Archived)** and has been consolidated into **MarkTextPro**. Existing MarkNotePro users can open their workspace folders directly in MarkTextPro with zero data conversion. Visual comparison of both workflows:
 
 <table>
   <tr>
@@ -80,13 +80,13 @@ Its sibling **[MarkNotePro](https://github.com/scott20201225/marknote-pro)** is 
   </tr>
 </table>
 
-| Dimension | MarkTextPro (This Repo) | [MarkNotePro](https://github.com/scott20201225/marknote-pro) (Sibling Project) |
+| Dimension | MarkTextPro (Active · Unified Successor) | [MarkNotePro](https://github.com/scott20201225/marknote-pro) (Archived at v1.4.5) |
 | --- | --- | --- |
 | **Core Positioning** | **Open-Filesystem Markdown Editor &amp; Workbench** (folders &amp; repos) | **Markdown Note-Taking &amp; Knowledge Workbench** (structured PKM) |
 | **Organization** | Real disk folder trees plus standalone external Markdown &amp; workbench files | Structured Workspace / Section Groups / Sections / Markdown Notes (Tree &amp; List views) |
 | **Best For** | Code repositories, project READMEs, free folders &amp; ad-hoc Markdown editing | Long-term Markdown knowledge bases, structured study/tech notes &amp; organized vaults |
 | **Complementary Workbench** | Shared offline engines (Draw.io, MindMap, PDF, KDBX/2FA/SSH, Git &amp; LAN transfer) | Same |
-| **Links** | [GitHub Releases](https://github.com/scott20201225/marktext-pro/releases/latest) · [Gitee Mirror](https://gitee.com/cmflovekm/marktext-pro) | [GitHub Releases](https://github.com/scott20201225/marknote-pro/releases/latest) · [Gitee Mirror](https://gitee.com/cmflovekm/marknote-pro) |
+| **Links** | [GitHub Releases](https://github.com/scott20201225/marktext-pro/releases/latest) · [Gitee Mirror](https://gitee.com/cmflovekm/marktext-pro) | [Archived Final Release (v1.4.5)](https://github.com/scott20201225/marknote-pro/releases/tag/v1.4.5) · [Gitee Archive](https://gitee.com/cmflovekm/marknote-pro) |
 
 ## Core Capabilities
 

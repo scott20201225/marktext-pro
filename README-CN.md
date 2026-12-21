@@ -63,7 +63,7 @@
 
 **MarkTextPro** 是一款**以 Markdown 为核心的本地优先开放目录编辑器与工作台**：不强加笔记本层级，左侧完整映射真实文件系统目录树并支持直开工作区外独立文件，非常适合代码仓库协作与文档编写；右侧同时提供多模态补充能力、KDBX/SSH 运维与 Git 联动。
 
-姊妹项目 **[MarkNotePro](https://github.com/scott20201225/marknote-pro)** 则定位于**本地 Markdown 笔记与结构化知识工作台**：围绕工作区/分区层级沉淀长期知识。同一项目目录对比如下：
+原姊妹项目 **[MarkNotePro](https://github.com/scott20201225/marknote-pro)** 已于 **`v1.4.5` 封版归档**，后续所有维护与新功能迭代均统一合并至 **MarkTextPro**；原 MarkNotePro 用户无需格式转换，直接用 MarkTextPro 打开原有工作区目录即可无缝使用。对比如下：
 
 <table>
   <tr>
@@ -80,13 +80,13 @@
   </tr>
 </table>
 
-| 维度 | MarkTextPro（本仓库） | [MarkNotePro](https://github.com/scott20201225/marknote-pro)（姊妹项目） |
+| 维度 | MarkTextPro（持续维护主力版） | [MarkNotePro](https://github.com/scott20201225/marknote-pro)（已于 v1.4.5 归档） |
 | --- | --- | --- |
 | **核心定位** | **开放目录 Markdown 编辑器与工作台**（真实目录与独立文件） | **Markdown 笔记与结构化知识工作台**（体系化知识沉淀） |
 | **组织模型** | 开放文件系统真实目录树，支持直开工作区外独立 Markdown 与工作台文件 | 笔记工作区、分区组（支持子组）、分区与 Markdown 笔记（Tree / List 双视图） |
 | **适用场景** | 代码仓库文档协作、项目 README 编写、自由目录与独立文件处理 | 个人长期 Markdown 知识库、体系化笔记、团队研发文档与资料归档 |
 | **补充工作台** | 共享同一套离线扩展引擎（Draw.io、脑图、PDF、KDBX/2FA/SSH、Git 与局域网互传） | 同左 |
-| **仓库与下载** | [GitHub Releases](https://github.com/scott20201225/marktext-pro/releases/latest) · [Gitee 镜像](https://gitee.com/cmflovekm/marktext-pro) | [GitHub Releases](https://github.com/scott20201225/marknote-pro/releases/latest) · [Gitee 镜像](https://gitee.com/cmflovekm/marknote-pro) |
+| **仓库与下载** | [GitHub Releases](https://github.com/scott20201225/marktext-pro/releases/latest) · [Gitee 镜像](https://gitee.com/cmflovekm/marktext-pro) | [v1.4.5 最终归档版](https://github.com/scott20201225/marknote-pro/releases/tag/v1.4.5) · [Gitee 归档](https://gitee.com/cmflovekm/marknote-pro) |
 
 ## 核心能力矩阵
 
