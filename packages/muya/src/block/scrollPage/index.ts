@@ -40,11 +40,15 @@ const MID_SCROLL_EVICT_THRESHOLD = 600;
 const HYDRATE_SYNC_FAST_COUNT = 8;
 const HYDRATE_TIME_BUDGET_MS = 6;
 const HYDRATE_MIN_PER_FRAME = 6;
+const SCROLL_HYDRATE_TIME_BUDGET_MS = 3;
+const SCROLL_HYDRATE_MIN_PER_FRAME = 3;
 const VIEWPORT_RESIZE_REBUILD_DELTA_PX = 80;
 const VIEWPORT_WIDTH_INVALIDATE_DELTA_PX = 40;
 const OBSERVE_HEADROOM_SCREENS = 2;
 const OBSERVE_RETIRE_EXTRA_SCREENS = 1;
 const OBSERVE_JUMP_REBUILD_SCREENS = 3;
+const OBSERVE_REFRESH_MIN_SCREENS = 0.5;
+const OBSERVE_FALLBACK_RETRY_INTERVAL_MS = 500;
 
 function cleanupSubtreeObserversForDehydration(root: TreeNode): void {
     const stack: TreeNode[] = [root];
@@ -119,7 +123,13 @@ export class ScrollPage extends Parent {
     private _observedFirst: Parent | null = null;
     private _observedLast: Parent | null = null;
     private _lastObservedScrollTop = 0;
+    private _lastScrollAnchorBlock: Parent | null = null;
+    private _topBlocksCache: Parent[] | null = null;
+    private _topBlockIndexCache: Map<Parent, number> | null = null;
+    private _topBlocksLength = -1;
+    private _skipTopBlockCacheInvalidation = false;
     private _coarseWindowFallback = false;
+    private _coarseFallbackRetryAt = 0;
     private _observeRefreshRafId: number | null = null;
     private _pendingEvictBlocks = new Set<Parent>();
     private _pendingHydrateBlocks = new Map<Parent, boolean>();
@@ -276,83 +286,156 @@ export class ScrollPage extends Parent {
         return null;
     }
 
-    private _findScrollAnchor(blocks: Parent[], viewTop: number): {
+    private _invalidateTopBlocksCache(): void {
+        this._topBlocksCache = null;
+        this._topBlockIndexCache = null;
+        this._topBlocksLength = -1;
+    }
+
+    private _getTopBlocks(): Parent[] {
+        if (this._topBlocksCache && this._topBlocksLength === this.children.length)
+            return this._topBlocksCache;
+
+        const blocks = Array.from(this.children.iterator()) as Parent[];
+        const indexByBlock = new Map<Parent, number>();
+        for (let i = 0; i < blocks.length; i++) {
+            indexByBlock.set(blocks[i], i);
+        }
+        this._topBlocksCache = blocks;
+        this._topBlockIndexCache = indexByBlock;
+        this._topBlocksLength = blocks.length;
+        return blocks;
+    }
+
+    private _getTopBlockIndex(block: Parent): number | undefined {
+        this._getTopBlocks();
+        return this._topBlockIndexCache?.get(block);
+    }
+
+    private _updateTopBlocksCacheAfterReplace(oldBlock: Parent, fresh: Parent): void {
+        if (!this._topBlocksCache || !this._topBlockIndexCache)
+            return;
+
+        const idx = this._topBlockIndexCache.get(oldBlock);
+        if (idx == null || this._topBlocksCache[idx] !== oldBlock) {
+            this._invalidateTopBlocksCache();
+            return;
+        }
+        this._topBlocksCache[idx] = fresh;
+        this._topBlockIndexCache.delete(oldBlock);
+        this._topBlockIndexCache.set(fresh, idx);
+        if (this._lastScrollAnchorBlock === oldBlock)
+            this._lastScrollAnchorBlock = fresh;
+    }
+
+    protected override appendBatch(nodes: Parent[]): void {
+        super.appendBatch(nodes);
+        if (nodes.length === 0)
+            return;
+        if (this._topBlocksCache && this._topBlocksLength === this.children.length - nodes.length) {
+            for (const node of nodes) {
+                this._topBlockIndexCache?.set(node, this._topBlocksCache.length);
+                this._topBlocksCache.push(node);
+            }
+            this._topBlocksLength = this._topBlocksCache.length;
+        }
+        else {
+            this._invalidateTopBlocksCache();
+        }
+    }
+
+    override insertBefore(
+        newNode: Parent,
+        refNode: Nullable<Parent> = null,
+        source = 'user',
+    ) {
+        const result = super.insertBefore(newNode, refNode, source);
+        if (!this._skipTopBlockCacheInvalidation) {
+            this._invalidateTopBlocksCache();
+        }
+        return result;
+    }
+
+    private _findScrollAnchor(scrollEl: HTMLElement, viewTop: number): {
         index: number;
         block: Parent;
         topBefore: number;
     } | null {
-        const len = blocks.length;
-        if (len === 0)
+        if (this.children.length === 0)
             return null;
 
-        // Probe middle block height: in real browsers virtually every block has
-        // height > 0, enabling O(log N) binary search instead of calling
-        // getBoundingClientRect() on hundreds/thousands of prior blocks per scroll tick.
-        // Test environments (e.g. Happy-DOM) leave unmocked blocks at height === 0,
-        // so fall back to linear scan when the probe has zero height.
-        const mid = len >> 1;
-        const midRect = blocks[mid]?.domNode?.getBoundingClientRect();
-        if (midRect && midRect.height > 0) {
-            let lo = 0;
-            let hi = len - 1;
-            let candidateIdx = -1;
-            let candidateTop = 0;
+        const getRect = (block: Parent | null): DOMRect | null => {
+            if (!block || block.parent !== this)
+                return null;
+            const rect = block.domNode?.getBoundingClientRect();
+            return rect && rect.height > 0 ? rect : null;
+        };
 
-            while (lo <= hi) {
-                const idx = (lo + hi) >> 1;
-                const dom = blocks[idx]?.domNode;
-                const rect = idx === mid ? midRect : dom?.getBoundingClientRect();
-                if (!rect || rect.height <= 0) {
-                    candidateIdx = -1;
-                    break;
-                }
-                if (rect.bottom > viewTop + 1) {
-                    candidateIdx = idx;
-                    candidateTop = rect.top;
-                    hi = idx - 1;
-                }
-                else {
-                    lo = idx + 1;
-                }
-            }
-
-            if (candidateIdx >= 0) {
-                for (let i = candidateIdx; i < len; i++) {
-                    const block = blocks[i];
-                    if (!this._dehydratedBlocks.has(block)) {
-                        if (i === candidateIdx) {
-                            return { index: i, block, topBefore: candidateTop };
-                        }
-                        const rect = block.domNode?.getBoundingClientRect();
-                        if (rect && rect.height > 0) {
-                            return { index: i, block, topBefore: rect.top };
-                        }
-                    }
-                }
-                return { index: candidateIdx, block: blocks[candidateIdx], topBefore: candidateTop };
+        let start: Parent | null = null;
+        let startRect: DOMRect | null = null;
+        const lastAnchor = this._lastScrollAnchorBlock;
+        if (lastAnchor && lastAnchor.parent === this) {
+            const rect = getRect(lastAnchor);
+            const height = this._lastViewportHeight || scrollEl.clientHeight || 800;
+            if (rect && rect.bottom >= viewTop - height * 2 && rect.top <= viewTop + height * 2) {
+                start = lastAnchor;
+                startRect = rect;
             }
         }
+        if (!start) {
+            if (this._observedFirst && this._observedFirst.parent === this)
+                start = this._observedFirst;
+            else
+                start = (this.children.head as Parent | null);
+        }
+        if (!start)
+            return null;
 
-        let anchorIndex = -1;
-        let anchorBlock: Parent | null = null;
-        let anchorTopBefore = 0;
-        for (let i = 0; i < len; i++) {
-            const block = blocks[i];
-            const dom = block.domNode;
-            if (dom) {
-                const rect = dom.getBoundingClientRect();
-                if (rect.height > 0 && rect.bottom > viewTop + 1) {
-                    anchorIndex = i;
-                    anchorBlock = block;
-                    anchorTopBefore = rect.top;
-                    if (!this._dehydratedBlocks.has(block))
+        let cur: Parent | null = start;
+        let curRect: DOMRect | null = startRect ?? getRect(cur);
+
+        // If the cached start is below the viewport (e.g. scrolling upward),
+        // walk backward locally to the first block crossing the viewport top.
+        if (curRect && curRect.bottom > viewTop + 1) {
+            let prev = cur.prev as Parent | null;
+            while (prev && prev.parent === this) {
+                const rect = getRect(prev);
+                if (rect) {
+                    if (rect.bottom <= viewTop + 1)
                         break;
+                    cur = prev;
+                    curRect = rect;
                 }
+                prev = prev.prev as Parent | null;
             }
         }
-        return anchorBlock && anchorIndex >= 0
-            ? { index: anchorIndex, block: anchorBlock, topBefore: anchorTopBefore }
-            : null;
+
+        // Walk forward from the nearby coarse-window block until the viewport top.
+        while (cur) {
+            const rect = curRect ?? getRect(cur);
+            if (rect && rect.bottom > viewTop + 1) {
+                curRect = rect;
+                break;
+            }
+            cur = cur.next as Parent | null;
+            curRect = null;
+        }
+        if (!cur)
+            return null;
+
+        let anchor: Parent | null = cur;
+        let anchorRect: DOMRect | null = curRect;
+        while (anchor) {
+            const rect = anchorRect ?? getRect(anchor);
+            if (rect && !this._dehydratedBlocks.has(anchor)) {
+                const index = this._getTopBlockIndex(anchor);
+                this._lastScrollAnchorBlock = anchor;
+                return { index: index ?? -1, block: anchor, topBefore: rect.top };
+            }
+            anchor = anchor.next as Parent | null;
+            anchorRect = null;
+        }
+        return null;
     }
 
     private _withScrollAnchorPreserved(fn: () => void): void {
@@ -363,15 +446,15 @@ export class ScrollPage extends Parent {
         }
 
         const viewTop = scrollEl.getBoundingClientRect().top;
-        const blocks = Array.from(this.children.iterator()) as Parent[];
-        const anchor = this._findScrollAnchor(blocks, viewTop);
+        const anchor = this._findScrollAnchor(scrollEl, viewTop);
 
         fn();
 
         if (anchor) {
+            const cached = anchor.index >= 0 ? this._getTopBlocks()[anchor.index] : null;
             const anchorDom = anchor.block.parent === this && anchor.block.domNode?.isConnected
                 ? anchor.block.domNode
-                : (this.find(anchor.index) as Parent | null)?.domNode;
+                : cached?.domNode;
             if (anchorDom && anchorDom.isConnected) {
                 const anchorTopAfter = anchorDom.getBoundingClientRect().top;
                 const delta = anchorTopAfter - anchor.topBefore;
@@ -520,7 +603,7 @@ export class ScrollPage extends Parent {
         const scrollEl = this._getScrollContainer();
         if (scrollEl && !this._scrollIdleHandler) {
             this._lastObservedScrollTop = Math.max(0, scrollEl.scrollTop || 0);
-            this._scrollIdleHandler = () => {
+                this._scrollIdleHandler = () => {
                 this._isActivelyScrolling = true;
                 this._scheduleObservedWindowRefresh(scrollEl);
                 if (this._evictScrollTimer !== null) {
@@ -531,6 +614,9 @@ export class ScrollPage extends Parent {
                     this._isActivelyScrolling = false;
                     // Rebalance boundary 1x7 window only after scrolling stops (avoid O(N) re-observe mid-scroll).
                     this._syncWindowMarginIfNeeded(scrollEl);
+                    if (!this.muya.isDestroyed && this._viewportWindowEnabled && this._pendingHydrateBlocks.size > 0) {
+                        this._scheduleHydrateSweep();
+                    }
                     if (!this.muya.isDestroyed && this._viewportWindowEnabled && !this._hasDehydrationLock() && this._pendingEvictBlocks.size > 0) {
                         this._scheduleEvictSweep();
                     }
@@ -672,55 +758,134 @@ export class ScrollPage extends Parent {
         };
     }
 
+    private _isMeasurableRect(rect: DOMRect | null | undefined): rect is DOMRect {
+        return !!rect && (rect.height > 0 || rect.width > 0);
+    }
+
     private _findCoarseWindowRange(
         blocks: Parent[],
         coarseTop: number,
         coarseBottom: number,
     ): { start: number; end: number } | null {
-        if (blocks.length === 0)
+        const len = blocks.length;
+        if (len === 0)
             return null;
-        const probe = blocks[blocks.length >> 1]?.domNode?.getBoundingClientRect();
-        if (!probe || probe.height <= 0)
+
+        const rectCache = new Map<number, DOMRect | null>();
+        const getMeasuredRect = (idx: number): DOMRect | null => {
+            if (rectCache.has(idx))
+                return rectCache.get(idx) ?? null;
+            const rect = blocks[idx]?.domNode?.getBoundingClientRect() ?? null;
+            const measured = this._isMeasurableRect(rect) ? rect : null;
+            rectCache.set(idx, measured);
+            return measured;
+        };
+        const findMeasuredProbe = (
+            idx: number,
+            lo: number,
+            hi: number,
+        ): { index: number; rect: DOMRect } | null => {
+            const direct = getMeasuredRect(idx);
+            if (direct)
+                return { index: idx, rect: direct };
+            for (let offset = 1; idx - offset >= lo || idx + offset <= hi; offset++) {
+                if (idx - offset >= lo) {
+                    const left = getMeasuredRect(idx - offset);
+                    if (left)
+                        return { index: idx - offset, rect: left };
+                }
+                if (idx + offset <= hi) {
+                    const right = getMeasuredRect(idx + offset);
+                    if (right)
+                        return { index: idx + offset, rect: right };
+                }
+            }
+            return null;
+        };
+
+        // If no block has any layout geometry at all (e.g. zero-height test DOM),
+        // keep the safe full-observation fallback.
+        if (!findMeasuredProbe(len >> 1, 0, len - 1))
             return null;
 
         let lo = 0;
-        let hi = blocks.length - 1;
-        let start = blocks.length;
+        let hi = len - 1;
+        let start = len;
         while (lo <= hi) {
             const idx = (lo + hi) >> 1;
-            const rect = blocks[idx]?.domNode?.getBoundingClientRect();
-            if (!rect || rect.height <= 0)
-                return null;
-            if (rect.bottom >= coarseTop) {
-                start = idx;
-                hi = idx - 1;
+            const probe = findMeasuredProbe(idx, lo, hi);
+            if (!probe) {
+                start = Math.min(start, lo);
+                break;
+            }
+            if (probe.rect.bottom >= coarseTop) {
+                start = probe.index;
+                hi = probe.index - 1;
             }
             else {
-                lo = idx + 1;
+                lo = probe.index + 1;
             }
         }
-        if (start >= blocks.length)
+        if (start >= len)
             return null;
 
         lo = 0;
-        hi = blocks.length - 1;
+        hi = len - 1;
         let end = -1;
         while (lo <= hi) {
             const idx = (lo + hi) >> 1;
-            const rect = blocks[idx]?.domNode?.getBoundingClientRect();
-            if (!rect || rect.height <= 0)
-                return null;
-            if (rect.top <= coarseBottom) {
-                end = idx;
-                lo = idx + 1;
+            const probe = findMeasuredProbe(idx, lo, hi);
+            if (!probe) {
+                end = Math.max(end, hi);
+                break;
+            }
+            if (probe.rect.top <= coarseBottom) {
+                end = probe.index;
+                lo = probe.index + 1;
             }
             else {
-                hi = idx - 1;
+                hi = probe.index - 1;
             }
         }
         if (end < start)
             return null;
         return { start, end };
+    }
+
+    private _hasMeasurableViewportGeometry(root: HTMLElement): boolean {
+        const rootRect = root.getBoundingClientRect();
+        const height = root.clientHeight || rootRect.height;
+        const width = root.clientWidth || rootRect.width;
+        if (height <= 0 && width <= 0)
+            return false;
+
+        const head = this.children.head as Parent | null;
+        const tail = this.children.tail as Parent | null;
+        if (this._isMeasurableRect(head?.domNode?.getBoundingClientRect())
+            || this._isMeasurableRect(tail?.domNode?.getBoundingClientRect())) {
+            return true;
+        }
+
+        // Head/tail may be hidden while other blocks are laid out; sample the
+        // observed set (which contains all blocks in full-observation fallback).
+        let checked = 0;
+        for (const block of this._observedBlocks) {
+            if (this._isMeasurableRect(block.domNode?.getBoundingClientRect()))
+                return true;
+            if (++checked >= 8)
+                break;
+        }
+        return false;
+    }
+
+    private _tryRecoverCoarseWindow(root: HTMLElement): void {
+        const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        if (now < this._coarseFallbackRetryAt)
+            return;
+        this._coarseFallbackRetryAt = now + OBSERVE_FALLBACK_RETRY_INTERVAL_MS;
+        if (!this._hasMeasurableViewportGeometry(root))
+            return;
+        this._rebuildObservedWindow(root);
     }
 
     private _rebuildObservedWindow(
@@ -730,7 +895,7 @@ export class ScrollPage extends Parent {
         if (!this._viewportObserver)
             return;
         const bounds = this._getCoarseWindowBounds(root);
-        const blocks = Array.from(this.children.iterator()) as Parent[];
+        const blocks = this._getTopBlocks();
         this._lastObservedScrollTop = Math.max(0, root.scrollTop || 0);
         const range = this._findCoarseWindowRange(blocks, bounds.top, bounds.bottom);
         if (!range) {
@@ -749,6 +914,7 @@ export class ScrollPage extends Parent {
             return;
         }
         this._coarseWindowFallback = false;
+        this._coarseFallbackRetryAt = 0;
 
         const desired = new Set<Parent>();
         for (let i = range.start; i <= range.end; i++)
@@ -798,20 +964,33 @@ export class ScrollPage extends Parent {
         });
     }
 
-    private _refreshObservedWindow(scrollEl: HTMLElement): void {
+    private _refreshObservedWindow(scrollEl: HTMLElement, force = false): void {
         if (!this._viewportWindowEnabled || !this._viewportObserver || this.muya.isDestroyed)
             return;
-        if (this._coarseWindowFallback)
+        if (this._coarseWindowFallback) {
+            this._tryRecoverCoarseWindow(scrollEl);
             return;
-        const bounds = this._getCoarseWindowBounds(scrollEl);
+        }
+        const height = this._lastViewportHeight || scrollEl.clientHeight || 800;
         const scrollTop = Math.max(0, scrollEl.scrollTop || 0);
         const jump = Math.abs(scrollTop - this._lastObservedScrollTop);
+        const hasValidObservedWindow = Boolean(
+            this._observedFirst
+            && this._observedLast
+            && this._observedFirst.parent === this
+            && this._observedLast.parent === this,
+        );
         if (
-            !this._observedFirst
-            || !this._observedLast
-            || this._observedFirst.parent !== this
-            || this._observedLast.parent !== this
-            || jump > Math.round(bounds.height * OBSERVE_JUMP_REBUILD_SCREENS)
+            !force
+            && hasValidObservedWindow
+            && jump < Math.max(120, Math.round(height * OBSERVE_REFRESH_MIN_SCREENS))
+        ) {
+            return;
+        }
+        const bounds = this._getCoarseWindowBounds(scrollEl);
+        if (
+            !hasValidObservedWindow
+            || jump > Math.round(height * OBSERVE_JUMP_REBUILD_SCREENS)
         ) {
             this._rebuildObservedWindow(scrollEl);
             return;
@@ -898,6 +1077,9 @@ export class ScrollPage extends Parent {
         if (!this._viewportObserver)
             return;
         if (this._coarseWindowFallback) {
+            this._tryRecoverCoarseWindow(this._getScrollContainer() || this.muya.domNode);
+            if (!this._coarseWindowFallback)
+                return;
             for (const node of nodes) {
                 this._pendingEvictBlocks.delete(node);
                 this._observeBlock(node);
@@ -908,7 +1090,7 @@ export class ScrollPage extends Parent {
                 this._observedLast = nodes[nodes.length - 1];
             return;
         }
-        this._refreshObservedWindow(this._getScrollContainer() || this.muya.domNode);
+        this._refreshObservedWindow(this._getScrollContainer() || this.muya.domNode, true);
         for (const node of nodes) {
             if (this._observedBlocks.has(node) || this._dehydratedBlocks.has(node))
                 continue;
@@ -951,14 +1133,12 @@ export class ScrollPage extends Parent {
             return;
 
         const states = this.muya.editor.jsonState.peekState();
+        const topBlocks = this._getTopBlocks();
         const indexByBlock = new Map<Parent, number>();
-        let idx = 0;
-        for (const child of this.children.iterator()) {
-            const p = child as Parent;
-            if (this._pendingHydrateBlocks.has(p)) {
-                indexByBlock.set(p, idx);
-            }
-            idx++;
+        for (const block of this._pendingHydrateBlocks.keys()) {
+            const idx = this._topBlockIndexCache?.get(block);
+            if (idx != null)
+                indexByBlock.set(block, idx);
         }
 
         const scrollEl = this._getScrollContainer();
@@ -997,18 +1177,20 @@ export class ScrollPage extends Parent {
 
         let hydratedHeading = false;
         const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        const budgetMs = this._isActivelyScrolling ? SCROLL_HYDRATE_TIME_BUDGET_MS : HYDRATE_TIME_BUDGET_MS;
+        const minPerFrame = this._isActivelyScrolling ? SCROLL_HYDRATE_MIN_PER_FRAME : HYDRATE_MIN_PER_FRAME;
         let processed = 0;
 
         this._withScrollAnchorPreserved(() => {
             for (const block of orderedTargets) {
-                if (!hydrateAllSync && processed >= HYDRATE_MIN_PER_FRAME) {
+                if (!hydrateAllSync && processed >= minPerFrame) {
                     const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - start;
-                    if (elapsed >= HYDRATE_TIME_BUDGET_MS)
+                    if (elapsed >= budgetMs)
                         break;
                 }
                 this._pendingHydrateBlocks.delete(block);
-                const topIndex = indexByBlock.get(block);
-                if (topIndex == null || block.parent !== this || !this._dehydratedBlocks.has(block))
+                const topIndex = indexByBlock.get(block) ?? topBlocks.indexOf(block);
+                if (topIndex < 0 || block.parent !== this || !this._dehydratedBlocks.has(block))
                     continue;
                 const fresh = this._rehydrateBlock(block, states[topIndex]);
                 processed++;
@@ -1062,7 +1244,9 @@ export class ScrollPage extends Parent {
         this._observedFirst = null;
         this._observedLast = null;
         this._lastObservedScrollTop = 0;
+        this._lastScrollAnchorBlock = null;
         this._coarseWindowFallback = false;
+        this._coarseFallbackRetryAt = 0;
         this._pendingEvictBlocks.clear();
         this._pendingHydrateBlocks.clear();
         this._dehydratedBlocks.clear();
@@ -1186,7 +1370,15 @@ export class ScrollPage extends Parent {
         this._dehydratedBlocks.delete(block);
         this._pendingEvictBlocks.delete(block);
         this._pendingHydrateBlocks.delete(block);
-        block.replaceWith(fresh, 'api');
+        const prevSkipInvalidation = this._skipTopBlockCacheInvalidation;
+        this._skipTopBlockCacheInvalidation = true;
+        try {
+            block.replaceWith(fresh, 'api');
+        }
+        finally {
+            this._skipTopBlockCacheInvalidation = prevSkipInvalidation;
+        }
+        this._updateTopBlocksCacheAfterReplace(block, fresh);
 
         if (fresh.domNode) {
             this._viewportObserver?.observe(fresh.domNode);
@@ -1291,7 +1483,7 @@ export class ScrollPage extends Parent {
             return;
 
         const states = this.muya.editor.jsonState.peekState();
-        const children = Array.from(this.children.iterator()) as Parent[];
+        const children = this._getTopBlocks();
         let hydratedHeading = false;
 
         for (let i = 0; i < children.length; i++) {
@@ -1403,6 +1595,7 @@ export class ScrollPage extends Parent {
         const { muya } = this;
         this.cancelPendingRender();
         this._teardownViewportWindow();
+        this._invalidateTopBlocksCache();
         // Empty scrollPage dom
         this.empty();
 
