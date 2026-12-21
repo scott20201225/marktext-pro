@@ -330,4 +330,26 @@ describe('ScrollPage 1x5 viewport dehydration and selection/copy locks', () => {
         expect(muya.getTOC().map(i => i.slug)).toEqual(tocBeforeDehydrate.map(i => i.slug));
         expect(jsonChanges).toBe(0);
     });
+
+    it('re-evaluates segmented render when small doc expands past 10KB via replaceContent', async () => {
+        host = document.createElement('div');
+        document.body.appendChild(host);
+
+        const smallMd = '# Short\n\nUnder 10KB.';
+        muya = new Muya(host, { markdown: smallMd });
+        Object.defineProperty(muya.domNode, 'clientHeight', { value: 600, configurable: true });
+        muya.init();
+
+        expect(MockIntersectionObserver.instances.length).toBe(0);
+
+        const largeMd = buildLargeMarkdown(85);
+        muya.replaceContent(largeMd);
+        expect(muya.editor.jsonState.lastContentLength).toBe(0);
+        expect(MockIntersectionObserver.instances.length).toBeGreaterThan(0);
+
+        for (let i = 0; i < 30 && muya.editor.scrollPage!.hasPendingRender(); i++) {
+            await flushRaf();
+        }
+        expect(muya.editor.scrollPage!.length()).toBe(170);
+    });
 });

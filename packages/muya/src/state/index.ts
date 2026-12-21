@@ -12,6 +12,14 @@ import StateToMarkdown from './stateToMarkdown';
 
 const debug = logger('jsonState:');
 
+function utf8ByteLength(text: string): number {
+    let bytes = 0;
+    for (let i = 0; i < text.length; i++) {
+        bytes += text.charCodeAt(i) > 0x7F ? 3 : 1;
+    }
+    return bytes;
+}
+
 // ot-json1 declares its document type as the opaque `Doc`. Muya treats the
 // document as `TState[]`; bridging the two requires `unknown` casts that
 // happen at every callsite. Concentrate them here so production code never
@@ -99,7 +107,7 @@ class JSONState {
     }
 
     private _setMarkdown(markdown: string) {
-        this._lastContentLength = markdown.length;
+        this._lastContentLength = utf8ByteLength(markdown);
         this._state = this.markdownToState(markdown);
         this._invalidateInlineLabels();
     }
@@ -222,6 +230,7 @@ class JSONState {
     dispatch(op: JSONOp, source = 'user' /* user, api */) {
         const prevDoc = this.getState();
         this._apply(op);
+        this._lastContentLength = 0;
         // TODO: remove doc in future
         const doc = this.getState();
         debug.log(JSON.stringify(op));

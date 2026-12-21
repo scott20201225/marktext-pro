@@ -55,9 +55,12 @@ function estimateStateTextLength(states: readonly TState[], cap: number): number
     while (stack.length > 0) {
         const st = stack.pop()!;
         if ('text' in st && typeof st.text === 'string') {
-            total += st.text.length;
-            if (total >= cap)
-                return total;
+            const text = st.text;
+            for (let j = 0; j < text.length; j++) {
+                total += text.charCodeAt(j) > 0x7F ? 3 : 1;
+                if (total >= cap)
+                    return total;
+            }
         }
         if ('children' in st && Array.isArray(st.children)) {
             for (let i = 0; i < st.children.length; i++)

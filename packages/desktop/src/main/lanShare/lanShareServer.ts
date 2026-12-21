@@ -12,7 +12,7 @@ import {
   escapeHtml,
   LAN_SHARE_CHUNK_TARGET_BYTES,
   renderSafeMarkdownHtml,
-  splitMarkdownIntoSafeChunks
+  renderSegmentedMarkdownChunks
 } from './previewSanitizer'
 
 interface IpLockRecord {
@@ -28,6 +28,8 @@ const MAX_VALID_TOKENS = 500
 export const MAX_LAN_SHARE_SERVER_TOTAL_BYTES = 500 * 1024 * 1024
 export const MAX_LAN_SHARE_PREVIEW_BYTES = 20 * 1024 * 1024
 export const MAX_CONCURRENT_ZIP_DOWNLOADS = 2
+export const MAX_PREVIEW_CACHE_ENTRIES = 20
+export const MAX_PREVIEW_CACHE_BYTES = 50 * 1024 * 1024
 
 /**
  * 局域网 IP 防暴力破解锁定管理器
@@ -128,12 +130,44 @@ export class LanShareServer {
   private activeZipStreams = 0
   private previewCache: Map<
     string,
-    { chunks: string[]; htmlCache: Map<number, string> }
+    { htmlChunks: string[]; byteSize: number }
   > = new Map()
+  private previewCacheBytes = 0
 
   constructor(share: LanShareRecord, appType: 'marknotepro' | 'marktextpro' = 'marknotepro') {
     this.share = share
     this.appType = appType
+  }
+
+  private setPreviewCacheEntry(cacheKey: string, htmlChunks: string[]): { htmlChunks: string[]; byteSize: number } {
+    const existing = this.previewCache.get(cacheKey)
+    if (existing) {
+      this.previewCacheBytes = Math.max(0, this.previewCacheBytes - existing.byteSize)
+      this.previewCache.delete(cacheKey)
+    }
+    let byteSize = 0
+    for (const part of htmlChunks) {
+      byteSize += Buffer.byteLength(part, 'utf8')
+    }
+    while (
+      this.previewCache.size > 0 &&
+      (this.previewCache.size >= MAX_PREVIEW_CACHE_ENTRIES ||
+        this.previewCacheBytes + byteSize > MAX_PREVIEW_CACHE_BYTES)
+    ) {
+      const oldestKey = this.previewCache.keys().next().value
+      if (!oldestKey) break
+      const oldest = this.previewCache.get(oldestKey)
+      this.previewCache.delete(oldestKey)
+      if (oldest) {
+        this.previewCacheBytes = Math.max(0, this.previewCacheBytes - oldest.byteSize)
+      }
+    }
+    const entry = { htmlChunks, byteSize }
+    if (byteSize <= MAX_PREVIEW_CACHE_BYTES) {
+      this.previewCache.set(cacheKey, entry)
+      this.previewCacheBytes += byteSize
+    }
+    return entry
   }
 
   private get brandName(): string {
@@ -752,26 +786,18 @@ export class LanShareServer {
 
         const cacheKey = `${file.id}:${stat.size}:${stat.mtimeMs}`
         let cached = this.previewCache.get(cacheKey)
-        if (!cached) {
-          const content = await fsPromises.readFile(file.absolutePath, 'utf8')
-          const chunks = splitMarkdownIntoSafeChunks(content, LAN_SHARE_CHUNK_TARGET_BYTES)
-          if (this.previewCache.size >= 20) {
-            const oldestKey = this.previewCache.keys().next().value
-            if (oldestKey) this.previewCache.delete(oldestKey)
-          }
-          cached = { chunks, htmlCache: new Map<number, string>() }
+        if (cached) {
+          // Refresh LRU recency
+          this.previewCache.delete(cacheKey)
           this.previewCache.set(cacheKey, cached)
+        } else {
+          const content = await fsPromises.readFile(file.absolutePath, 'utf8')
+          const htmlChunks = renderSegmentedMarkdownChunks(content, LAN_SHARE_CHUNK_TARGET_BYTES)
+          cached = this.setPreviewCacheEntry(cacheKey, htmlChunks)
         }
 
-        const totalChunks = cached.chunks.length
-        const getChunkHtml = (idx: number): string => {
-          let htmlPart = cached!.htmlCache.get(idx)
-          if (htmlPart === undefined) {
-            htmlPart = this.convertMarkdownToHtml(cached!.chunks[idx] ?? '')
-            cached!.htmlCache.set(idx, htmlPart)
-          }
-          return htmlPart
-        }
+        const totalChunks = cached.htmlChunks.length
+        const getChunkHtml = (idx: number): string => cached!.htmlChunks[idx] ?? ''
 
         const format = parsedUrl.searchParams.get('format')
         if (format === 'fragment') {
@@ -801,6 +827,7 @@ export class LanShareServer {
         }
 
         const viewAll = parsedUrl.searchParams.get('view') === 'all'
+        const autoPrint = parsedUrl.searchParams.get('print') === '1'
         const requestedChunk = Math.max(
           1,
           Math.min(totalChunks, Number.parseInt(parsedUrl.searchParams.get('chunk') || '1', 10) || 1)
@@ -810,12 +837,22 @@ export class LanShareServer {
           const fullHtml =
             totalChunks <= 1
               ? getChunkHtml(0)
-              : cached.chunks.map((_, idx) => getChunkHtml(idx)).join('')
-          const html = this.renderMarkdownReaderHtml(file.name, fullHtml, file.id, lang)
+              : cached.htmlChunks.join('')
+          const printNonce = autoPrint ? crypto.randomBytes(16).toString('base64') : ''
+          const html = this.renderMarkdownReaderHtml(file.name, fullHtml, file.id, lang, autoPrint ? {
+            segmented: false,
+            currentChunk: 1,
+            totalChunks: 1,
+            nonce: printNonce,
+            token: '',
+            autoPrint: true
+          } : undefined)
+          const csp = autoPrint
+            ? `default-src 'none'; img-src 'self' data: https: http:; style-src 'unsafe-inline'; script-src 'nonce-${printNonce}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`
+            : "default-src 'none'; img-src 'self' data: https: http:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
           res.writeHead(200, {
             'Content-Type': 'text/html; charset=utf-8',
-            'Content-Security-Policy':
-              "default-src 'none'; img-src 'self' data: https: http:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+            'Content-Security-Policy': csp,
             'X-Content-Type-Options': 'nosniff'
           })
           res.end(html)
@@ -1275,6 +1312,7 @@ export class LanShareServer {
       totalChunks: number
       nonce: string
       token: string
+      autoPrint?: boolean
     }
   ): string {
     const safeTitle = this.escapeHtml(fileName)
@@ -1287,8 +1325,10 @@ export class LanShareServer {
     const txtSegmentProgress = isZh ? `已加载 ${currentChunk} / ${totalChunks} 段` : `Loaded ${currentChunk} / ${totalChunks} sections`
     const txtLoadNext = isZh ? '加载下一段' : 'Load Next'
     const txtLoadAll = isZh ? '展开全部' : 'Load All'
+    const txtPrintAll = isZh ? '🖨 打印全文' : '🖨 Print'
     const txtAllLoaded = isZh ? `全部 ${totalChunks} 段已加载` : `All ${totalChunks} sections loaded`
     const txtLoading = isZh ? '正在加载下一段…' : 'Loading next section…'
+    const safeJsonForInlineScript = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c')
 
     const segmentedBannerHtml = isSegmented
       ? `<div class="segment-bar" id="segment-bar" data-current="${currentChunk}" data-total="${totalChunks}">
@@ -1296,12 +1336,17 @@ export class LanShareServer {
     <div class="segment-actions">
       ${currentChunk < totalChunks ? `<a class="nav-btn segment-link" id="load-next-btn" href="/api/preview/${fileId}?chunk=${currentChunk + 1}${tokenQuery}">${this.escapeHtml(txtLoadNext)}</a>` : ''}
       <a class="nav-btn segment-link" id="load-all-btn" href="/api/preview/${fileId}?view=all${tokenQuery}">${this.escapeHtml(txtLoadAll)}</a>
+      <a class="nav-btn segment-link" id="print-all-btn" href="/api/preview/${fileId}?view=all&print=1${tokenQuery}">${this.escapeHtml(txtPrintAll)}</a>
     </div>
   </div>`
       : ''
 
     const segmentedFooterHtml = isSegmented && currentChunk < totalChunks
       ? `<div class="segment-sentinel" id="segment-sentinel" aria-live="polite">${this.escapeHtml(txtLoading)}</div>`
+      : ''
+
+    const autoPrintScriptHtml = segmentOpts?.autoPrint && segmentOpts.nonce
+      ? `<script nonce="${segmentOpts.nonce}">window.addEventListener('load',function(){try{window.print();}catch(_e){}});</script>`
       : ''
 
     const segmentedScriptHtml = isSegmented
@@ -1311,16 +1356,16 @@ export class LanShareServer {
   var total = ${totalChunks};
   var loading = false;
   var loadedAll = current >= total;
-  var fileId = ${JSON.stringify(fileId)};
-  var token = ${JSON.stringify(segmentOpts!.token || '')};
+  var fileId = ${safeJsonForInlineScript(fileId)};
+  var token = ${safeJsonForInlineScript(segmentOpts!.token || '')};
   var article = document.getElementById('article-root');
   var statusEl = document.getElementById('segment-status');
   var sentinel = document.getElementById('segment-sentinel');
   var nextBtn = document.getElementById('load-next-btn');
   var allBtn = document.getElementById('load-all-btn');
   var tokenPart = token ? '&token=' + encodeURIComponent(token) : '';
-  var allDoneText = ${JSON.stringify(txtAllLoaded)};
-  var isZh = ${JSON.stringify(isZh)};
+  var allDoneText = ${safeJsonForInlineScript(txtAllLoaded)};
+  var isZh = ${safeJsonForInlineScript(isZh)};
   var MAX_COPY_CHARS = 50000;
   var copyNoticeTimer = 0;
 
@@ -1532,9 +1577,26 @@ export class LanShareServer {
     }
   }
 
+  function showSentinelRetry(targetChunk) {
+    if (!sentinel || loadedAll) return;
+    sentinel.textContent = '';
+    var msg = document.createTextNode(isZh ? '加载失败，请检查网络或重新授权后 ' : 'Failed to load, check connection or re-authenticate and ');
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'nav-btn segment-link';
+    btn.textContent = isZh ? '点击重试' : 'Retry';
+    btn.addEventListener('click', function () {
+      sentinel.textContent = isZh ? '正在重新加载…' : 'Retrying…';
+      loadChunk(targetChunk);
+    });
+    sentinel.appendChild(msg);
+    sentinel.appendChild(btn);
+  }
+
   function loadChunk(chunkNum) {
     if (loading || loadedAll || chunkNum > total) return Promise.resolve();
     loading = true;
+    var failed = false;
     return fetch('/api/preview/' + encodeURIComponent(fileId) + '?format=fragment&chunk=' + chunkNum + tokenPart)
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
       .then(function (html) {
@@ -1543,20 +1605,23 @@ export class LanShareServer {
         if (current >= total) loadedAll = true;
         updateStatus();
       })
-      .catch(function () {})
+      .catch(function () {
+        failed = true;
+        showSentinelRetry(chunkNum);
+      })
       .finally(function () {
         loading = false;
-        if (!loadedAll && sentinel && isNearBottom()) {
+        if (!failed && !loadedAll && sentinel && isNearBottom()) {
           loadChunk(current + 1);
         }
       });
   }
 
   function loadRemaining() {
-    if (loading || loadedAll) return;
+    if (loading || loadedAll) return Promise.resolve();
     loading = true;
     var start = current + 1;
-    fetch('/api/preview/' + encodeURIComponent(fileId) + '?format=fragment&from=' + start + '&to=all' + tokenPart)
+    return fetch('/api/preview/' + encodeURIComponent(fileId) + '?format=fragment&from=' + start + '&to=all' + tokenPart)
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
       .then(function (html) {
         appendSegmentHtml(html);
@@ -1564,7 +1629,9 @@ export class LanShareServer {
         loadedAll = true;
         updateStatus();
       })
-      .catch(function () {})
+      .catch(function () {
+        showSentinelRetry(current + 1);
+      })
       .finally(function () { loading = false; });
   }
 
@@ -1631,6 +1698,7 @@ export class LanShareServer {
   window.addEventListener('beforeprint', function () {
     findOrPrintLock = true;
     hydrateAllChunks();
+    loadRemaining();
   });
   window.addEventListener('afterprint', function () {
     findOrPrintLock = false;
@@ -1676,6 +1744,31 @@ export class LanShareServer {
       findOrPrintLock = true;
       hydrateAllChunks();
       loadRemaining();
+    } else if ((e.ctrlKey || e.metaKey) && (e.key === 'a' || e.key === 'A')) {
+      if (total <= 10) {
+        findOrPrintLock = true;
+        hydrateAllChunks();
+        loadRemaining().then(function () {
+          if (article && window.getSelection && document.createRange) {
+            var r = document.createRange();
+            r.selectNodeContents(article);
+            var s = window.getSelection();
+            if (s) {
+              s.removeAllRanges();
+              s.addRange(r);
+            }
+          }
+        });
+      } else if (statusEl) {
+        statusEl.textContent = isZh
+          ? '文档较大，网页全选仅包含当前已挂载段落；完整内容请点击「下载源文件」'
+          : 'Document is large; Select All only covers loaded sections. Use "Download Source" for full content.';
+        if (copyNoticeTimer) clearTimeout(copyNoticeTimer);
+        copyNoticeTimer = setTimeout(function () {
+          copyNoticeTimer = 0;
+          updateStatus();
+        }, 4500);
+      }
     } else if (e.key === 'Escape' && findOrPrintLock) {
       findOrPrintLock = false;
       scheduleDehydrate();
@@ -1945,6 +2038,11 @@ export class LanShareServer {
       font-size: 13px;
       color: var(--text-muted);
     }
+    @media print {
+      .top-nav, .segment-bar, .segment-sentinel {
+        display: none !important;
+      }
+    }
   </style>
 </head>
 <body>
@@ -1958,6 +2056,7 @@ export class LanShareServer {
   </div>
   ${segmentedFooterHtml}
   ${segmentedScriptHtml}
+  ${autoPrintScriptHtml}
 </body>
 </html>`
   }

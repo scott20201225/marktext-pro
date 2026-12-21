@@ -152,8 +152,48 @@ describe('LanShare Segmented Markdown Preview (>= 10KB)', () => {
       expect(allFragRes.status).toBe(200)
       expect(allFragRes.body).toContain('Chapter 180')
       expect(allFragRes.body).not.toContain('<script>alert(')
+
+      const printAllRes = await requestHttp(`http://127.0.0.1:${port}/api/preview/f_big?view=all&print=1`)
+      expect(printAllRes.status).toBe(200)
+      expect(printAllRes.body).toContain('Chapter 180')
+      expect(printAllRes.body).toContain('window.print()')
+      expect(printAllRes.headers['content-security-policy']).toMatch(/script-src 'nonce-[A-Za-z0-9+/=]+'/)
     } finally {
       await server.stop()
     }
+  })
+
+  it('resolves cross-chunk reference links via AST lexing and enforces byte budget in previewCache', async () => {
+    const { renderSegmentedMarkdownChunks, LAN_SHARE_CHUNK_TARGET_BYTES } = await import(
+      '../../../src/main/lanShare/previewSanitizer'
+    )
+    const { LanShareServer, MAX_PREVIEW_CACHE_BYTES } = await import(
+      '../../../src/main/lanShare/lanShareServer'
+    )
+
+    const refDoc = [
+      'Here is [Cross Chunk Guide][shared_doc] and ![Img][shared_img].',
+      '',
+      ...Array.from({ length: 220 }, (_, i) => `## Sec ${i}\n\nLong paragraph ${i} with enough padding to cross 5KB chunks cleanly.`),
+      '',
+      '[shared_doc]: https://example.com/cross-chunk',
+      '[shared_img]: https://example.com/pic.png'
+    ].join('\n\n')
+
+    const htmlChunks = renderSegmentedMarkdownChunks(refDoc, LAN_SHARE_CHUNK_TARGET_BYTES)
+    expect(htmlChunks.length).toBeGreaterThan(2)
+    expect(htmlChunks[0]).toContain('href="https://example.com/cross-chunk"')
+    expect(htmlChunks[0]).toContain('src="https://example.com/pic.png"')
+
+    const srv = new LanShareServer({} as any, 'marktextpro') as any
+    expect(MAX_PREVIEW_CACHE_BYTES).toBe(50 * 1024 * 1024)
+    const bigHtml = 'x'.repeat(20 * 1024 * 1024)
+    srv.setPreviewCacheEntry('k1', [bigHtml])
+    srv.setPreviewCacheEntry('k2', [bigHtml])
+    srv.setPreviewCacheEntry('k3', [bigHtml])
+    expect(srv.previewCacheBytes).toBeLessThanOrEqual(MAX_PREVIEW_CACHE_BYTES)
+    expect(srv.previewCache.has('k1')).toBe(false)
+    expect(srv.previewCache.has('k2')).toBe(true)
+    expect(srv.previewCache.has('k3')).toBe(true)
   })
 })
