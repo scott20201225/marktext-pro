@@ -241,6 +241,9 @@ export class LanShareServer {
 
   public async stop(): Promise<void> {
     return new Promise((resolve) => {
+      this.validTokens.clear()
+      this.previewCache.clear()
+      this.previewCacheBytes = 0
       if (!this.server) {
         this.share.status = 'stopped'
         resolve()
@@ -250,8 +253,6 @@ export class LanShareServer {
       const s = this.server
       this.server = null
       this.share.status = 'stopped'
-      this.validTokens.clear()
-      this.previewCache.clear()
 
       // 1. Force close idle & keep-alive connections in Node 18+
       if (typeof (s as any).closeAllConnections === 'function') {
@@ -1447,7 +1448,28 @@ export class LanShareServer {
           el.style.minHeight = '';
         }
       })
-      .catch(function () {});
+      .catch(function () {
+        if (el.getAttribute('data-dehydrated') === '1') {
+          el.textContent = '';
+          var wrap = document.createElement('div');
+          wrap.style.padding = '12px';
+          wrap.style.textAlign = 'center';
+          wrap.style.fontSize = '13px';
+          wrap.style.color = 'var(--text-muted)';
+          var txt = document.createTextNode(isZh ? '该段恢复失败，' : 'Failed to restore section, ');
+          var retryBtn = document.createElement('button');
+          retryBtn.type = 'button';
+          retryBtn.className = 'nav-btn segment-link';
+          retryBtn.textContent = isZh ? '点击重试' : 'Retry';
+          retryBtn.addEventListener('click', function () {
+            el.textContent = '';
+            hydrateChunkEl(el);
+          });
+          wrap.appendChild(txt);
+          wrap.appendChild(retryBtn);
+          el.appendChild(wrap);
+        }
+      });
   }
 
   function hydrateAllChunks() {
@@ -1740,12 +1762,19 @@ export class LanShareServer {
     });
   }
   window.addEventListener('keydown', function (e) {
-    if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')) {
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'p' || e.key === 'P')) {
+      var hasDehydrated = !!(article && article.querySelector('.article-chunk[data-dehydrated="1"]'));
+      if (!loadedAll || hasDehydrated) {
+        e.preventDefault();
+        window.location.href = '/api/preview/' + encodeURIComponent(fileId) + '?view=all&print=1' + tokenPart;
+      }
+    } else if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')) {
       findOrPrintLock = true;
       hydrateAllChunks();
       loadRemaining();
     } else if ((e.ctrlKey || e.metaKey) && (e.key === 'a' || e.key === 'A')) {
       if (total <= 10) {
+        e.preventDefault();
         findOrPrintLock = true;
         hydrateAllChunks();
         loadRemaining().then(function () {
@@ -1759,15 +1788,18 @@ export class LanShareServer {
             }
           }
         });
-      } else if (statusEl) {
-        statusEl.textContent = isZh
-          ? '文档较大，网页全选仅包含当前已挂载段落；完整内容请点击「下载源文件」'
-          : 'Document is large; Select All only covers loaded sections. Use "Download Source" for full content.';
-        if (copyNoticeTimer) clearTimeout(copyNoticeTimer);
-        copyNoticeTimer = setTimeout(function () {
-          copyNoticeTimer = 0;
-          updateStatus();
-        }, 4500);
+      } else if (!loadedAll || (article && article.querySelector('.article-chunk[data-dehydrated="1"]'))) {
+        e.preventDefault();
+        if (statusEl) {
+          statusEl.textContent = isZh
+            ? '文档较大（>10段），网页全选已禁用，请拖动局部复制或点击「下载源文件」'
+            : 'Large doc (>10 sections): Select All disabled; drag-select or Download Source.';
+          if (copyNoticeTimer) clearTimeout(copyNoticeTimer);
+          copyNoticeTimer = setTimeout(function () {
+            copyNoticeTimer = 0;
+            updateStatus();
+          }, 4500);
+        }
       }
     } else if (e.key === 'Escape' && findOrPrintLock) {
       findOrPrintLock = false;

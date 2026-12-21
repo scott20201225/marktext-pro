@@ -195,5 +195,8 @@ describe('LanShare Segmented Markdown Preview (>= 10KB)', () => {
     expect(srv.previewCache.has('k1')).toBe(false)
     expect(srv.previewCache.has('k2')).toBe(true)
     expect(srv.previewCache.has('k3')).toBe(true)
+    await srv.stop()
+    expect(srv.previewCache.size).toBe(0)
+    expect(srv.previewCacheBytes).toBe(0)
   })
 })
