@@ -133,6 +133,8 @@ describe('LanShare Segmented Markdown Preview (>= 10KB)', () => {
       expect(firstRes.body).toContain('id="segment-bar"')
       expect(firstRes.body).toContain('runDehydratePass')
       expect(firstRes.body).toContain('hydrateChunkEl')
+      expect(firstRes.body).toContain('loadRemainingSyncForPrint')
+      expect(firstRes.body).toContain('releaseFindLock')
       expect(firstRes.body).toContain('selectionchange')
       expect(firstRes.body).toContain('MAX_COPY_CHARS = 50000')
       const scriptMatch = firstRes.body.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)

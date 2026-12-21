@@ -1376,11 +1376,37 @@ export class LanShareServer {
   var copyLock = false;
   var copyLockTimer = 0;
   var findOrPrintLock = false;
+  var findLockTimer = 0;
   var dehydrateScheduled = false;
   var viewObserver = null;
   var lastViewportHeight = window.innerHeight || 800;
   var isActivelyScrolling = false;
   var scrollIdleTimer = 0;
+
+  function clearFindLockTimer() {
+    if (findLockTimer) {
+      clearTimeout(findLockTimer);
+      findLockTimer = 0;
+    }
+  }
+
+  function releaseFindLock() {
+    clearFindLockTimer();
+    if (!findOrPrintLock) return;
+    findOrPrintLock = false;
+    scheduleDehydrate();
+  }
+
+  function engageFindLock() {
+    findOrPrintLock = true;
+    clearFindLockTimer();
+    // Auto-release after 30s if user closes the browser Find bar via mouse X without pressing Esc.
+    findLockTimer = setTimeout(releaseFindLock, 30000);
+  }
+
+  if (document.body) {
+    document.body.setAttribute('data-loaded-all', loadedAll ? '1' : '0');
+  }
 
   function withWindowScrollAnchor(fn) {
     if (!article || (window.scrollY || window.pageYOffset || 0) <= 0) {
@@ -1589,6 +1615,9 @@ export class LanShareServer {
   }
 
   function updateStatus() {
+    if (document.body) {
+      document.body.setAttribute('data-loaded-all', loadedAll ? '1' : '0');
+    }
     if (!statusEl) return;
     if (current >= total) {
       statusEl.textContent = allDoneText;
@@ -1735,15 +1764,43 @@ export class LanShareServer {
     }
   });
 
+  function loadRemainingSyncForPrint() {
+    if (loadedAll) return true;
+    try {
+      var xhr = new XMLHttpRequest();
+      var start = current + 1;
+      xhr.open('GET', '/api/preview/' + encodeURIComponent(fileId) + '?format=fragment&from=' + start + '&to=all' + tokenPart, false);
+      xhr.send(null);
+      if (xhr.status >= 200 && xhr.status < 300 && xhr.responseText) {
+        appendSegmentHtml(xhr.responseText);
+        current = total;
+        loadedAll = true;
+        updateStatus();
+        return true;
+      }
+    } catch (_e) {}
+    return false;
+  }
+
   window.addEventListener('beforeprint', function () {
     findOrPrintLock = true;
+    clearFindLockTimer();
     hydrateAllChunks();
-    loadRemaining();
+    if (!loadedAll) {
+      if (!loadRemainingSyncForPrint()) {
+        loadRemaining();
+      }
+    }
   });
   window.addEventListener('afterprint', function () {
     findOrPrintLock = false;
     scheduleDehydrate();
   });
+  document.addEventListener('pointerdown', function () {
+    if (findOrPrintLock) {
+      releaseFindLock();
+    }
+  }, { passive: true });
 
   var resizeTimer = 0;
   window.addEventListener('scroll', function () {
@@ -1787,13 +1844,16 @@ export class LanShareServer {
         window.location.href = '/api/preview/' + encodeURIComponent(fileId) + '?view=all&print=1' + tokenPart;
       }
     } else if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')) {
-      findOrPrintLock = true;
+      engageFindLock();
       hydrateAllChunks();
       loadRemaining();
+    } else if (findOrPrintLock && (e.key === 'F3' || ((e.ctrlKey || e.metaKey) && (e.key === 'g' || e.key === 'G')))) {
+      engageFindLock();
     } else if ((e.ctrlKey || e.metaKey) && (e.key === 'a' || e.key === 'A')) {
       if (total <= 10) {
         e.preventDefault();
         findOrPrintLock = true;
+        clearFindLockTimer();
         hydrateAllChunks();
         loadRemaining().then(function (ok) {
           if (!ok) {
@@ -1826,8 +1886,7 @@ export class LanShareServer {
         }
       }
     } else if (e.key === 'Escape' && findOrPrintLock) {
-      findOrPrintLock = false;
-      scheduleDehydrate();
+      releaseFindLock();
     }
   });
 
@@ -2094,9 +2153,22 @@ export class LanShareServer {
       font-size: 13px;
       color: var(--text-muted);
     }
+    .print-incomplete-banner {
+      display: none;
+    }
     @media print {
       .top-nav, .segment-bar, .segment-sentinel {
         display: none !important;
+      }
+      body[data-loaded-all="0"] .print-incomplete-banner {
+        display: block;
+        margin: 0 0 14px;
+        padding: 8px 12px;
+        border: 1px solid #d97706;
+        border-radius: 6px;
+        font-size: 12px;
+        color: #92400e;
+        background: #fef3c7;
       }
     }
   </style>
@@ -2107,6 +2179,7 @@ export class LanShareServer {
     <a href="/api/download/${fileId}" class="nav-btn">${this.escapeHtml(this.tr(lang, 'lanShare.webDownloadSource'))}</a>
   </div>
   ${segmentedBannerHtml}
+  ${isSegmented ? `<div class="print-incomplete-banner">${this.escapeHtml(isZh ? '提示：后续分段尚未同步拉取完成，建议使用页面顶部「🖨 打印全文」按钮打印完整文档。' : 'Note: Remaining sections were not yet loaded; use the "Print All" button for full output.')}</div>` : ''}
   <div class="article" id="article-root">
     ${safeBody}
   </div>
