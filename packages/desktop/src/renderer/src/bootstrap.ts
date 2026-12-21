@@ -142,6 +142,18 @@ const bootstrapRenderer = (): void => {
   // RendererPaths has no string index signature, so widen through `unknown`.
   window.marktextpro = marktextpro as unknown as Window['marktextpro']
 
+  // Apply the opaque surface class before Vue mounts so the first paint never
+  // runs through historical frosted-glass/backdrop-filter styles. Transparent
+  // helper windows (pin/capture/clipboard) keep their native transparency.
+  const isTransparentHelperWindow =
+    type === 'clipboard' ||
+    type === 'capture' ||
+    type === 'pin' ||
+    type === 'pin-toolbar'
+  if (!isTransparentHelperWindow && typeof document !== 'undefined' && document.body) {
+    document.body.classList.add('frosted-opaque')
+  }
+
   configureLogger()
 }
 

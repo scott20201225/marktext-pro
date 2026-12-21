@@ -138,6 +138,9 @@ class EditorWindow extends BaseWindow {
       if (isWindows || titleBarStyle === 'native') {
         winOptions.frame = true
       }
+      if (isWindows) {
+        winOptions.backgroundMaterial = 'none'
+      }
     }
 
     winOptions.backgroundColor = this._getPreferredBackgroundColor(theme as string | undefined)
