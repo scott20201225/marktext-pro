@@ -315,11 +315,13 @@ class App {
     void getClipboardService().initializeWithPreferences(preferences)
 
     if (!isOsx) {
+      // Defer secondary capture window prewarm until after initial editor load
+      // so it does not compete with Windows/Linux startup CPU & disk I/O.
       setTimeout(() => {
         try {
           getCaptureWindowManager().prewarm()
         } catch {}
-      }, 1500)
+      }, 5000)
     }
 
     // Initialize language settings

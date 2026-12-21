@@ -8,7 +8,12 @@ import type { LanShareRecord, LanShareFileItem } from '../../shared/types/lanSha
 import { streamZipToResponse } from './zipUtil'
 import { getTranslation, SUPPORTED_LANGUAGES } from 'common/i18n'
 import { getCurrentLanguage } from '../i18n'
-import { escapeHtml, renderSafeMarkdownHtml } from './previewSanitizer'
+import {
+  escapeHtml,
+  LAN_SHARE_CHUNK_TARGET_BYTES,
+  renderSafeMarkdownHtml,
+  splitMarkdownIntoSafeChunks
+} from './previewSanitizer'
 
 interface IpLockRecord {
   failedAttempts: number
@@ -121,6 +126,10 @@ export class LanShareServer {
   private validTokens: Map<string, number> = new Map()
   private serverSecret: string = crypto.randomBytes(32).toString('hex')
   private activeZipStreams = 0
+  private previewCache: Map<
+    string,
+    { chunks: string[]; htmlCache: Map<number, string> }
+  > = new Map()
 
   constructor(share: LanShareRecord, appType: 'marknotepro' | 'marktextpro' = 'marknotepro') {
     this.share = share
@@ -208,6 +217,7 @@ export class LanShareServer {
       this.server = null
       this.share.status = 'stopped'
       this.validTokens.clear()
+      this.previewCache.clear()
 
       // 1. Force close idle & keep-alive connections in Node 18+
       if (typeof (s as any).closeAllConnections === 'function') {
@@ -739,12 +749,92 @@ export class LanShareServer {
           res.end(`<h2>${this.escapeHtml(this.tr(lang, 'lanShare.errPreviewTooLarge'))}</h2>`)
           return
         }
-        const content = await fsPromises.readFile(file.absolutePath, 'utf8')
-        const html = this.renderMarkdownReaderHtml(file.name, content, file.id, lang)
+
+        const cacheKey = `${file.id}:${stat.size}:${stat.mtimeMs}`
+        let cached = this.previewCache.get(cacheKey)
+        if (!cached) {
+          const content = await fsPromises.readFile(file.absolutePath, 'utf8')
+          const chunks = splitMarkdownIntoSafeChunks(content, LAN_SHARE_CHUNK_TARGET_BYTES)
+          if (this.previewCache.size >= 20) {
+            const oldestKey = this.previewCache.keys().next().value
+            if (oldestKey) this.previewCache.delete(oldestKey)
+          }
+          cached = { chunks, htmlCache: new Map<number, string>() }
+          this.previewCache.set(cacheKey, cached)
+        }
+
+        const totalChunks = cached.chunks.length
+        const getChunkHtml = (idx: number): string => {
+          let htmlPart = cached!.htmlCache.get(idx)
+          if (htmlPart === undefined) {
+            htmlPart = this.convertMarkdownToHtml(cached!.chunks[idx] ?? '')
+            cached!.htmlCache.set(idx, htmlPart)
+          }
+          return htmlPart
+        }
+
+        const format = parsedUrl.searchParams.get('format')
+        if (format === 'fragment') {
+          const fromParam = parsedUrl.searchParams.get('from')
+          const toParam = parsedUrl.searchParams.get('to')
+          let fragmentHtml = ''
+          if (fromParam !== null && toParam === 'all') {
+            const startIdx = Math.max(0, Math.min(totalChunks, (Number.parseInt(fromParam, 10) || 1) - 1))
+            const parts: string[] = []
+            for (let i = startIdx; i < totalChunks; i++) {
+              parts.push(`<section class="article-chunk" data-chunk="${i + 1}">${getChunkHtml(i)}</section>`)
+            }
+            fragmentHtml = parts.join('')
+          } else {
+            const requested = Number.parseInt(parsedUrl.searchParams.get('chunk') || '1', 10) || 1
+            const idx = Math.max(0, Math.min(totalChunks - 1, requested - 1))
+            fragmentHtml = `<section class="article-chunk" data-chunk="${idx + 1}">${getChunkHtml(idx)}</section>`
+          }
+          res.writeHead(200, {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Content-Security-Policy':
+              "default-src 'none'; img-src 'self' data: https: http:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+            'X-Content-Type-Options': 'nosniff'
+          })
+          res.end(fragmentHtml)
+          return
+        }
+
+        const viewAll = parsedUrl.searchParams.get('view') === 'all'
+        const requestedChunk = Math.max(
+          1,
+          Math.min(totalChunks, Number.parseInt(parsedUrl.searchParams.get('chunk') || '1', 10) || 1)
+        )
+
+        if (totalChunks <= 1 || viewAll) {
+          const fullHtml =
+            totalChunks <= 1
+              ? getChunkHtml(0)
+              : cached.chunks.map((_, idx) => getChunkHtml(idx)).join('')
+          const html = this.renderMarkdownReaderHtml(file.name, fullHtml, file.id, lang)
+          res.writeHead(200, {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Content-Security-Policy':
+              "default-src 'none'; img-src 'self' data: https: http:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+            'X-Content-Type-Options': 'nosniff'
+          })
+          res.end(html)
+          return
+        }
+
+        const nonce = crypto.randomBytes(16).toString('base64')
+        const firstChunkHtml = `<section class="article-chunk" data-chunk="${requestedChunk}">${getChunkHtml(requestedChunk - 1)}</section>`
+        const html = this.renderMarkdownReaderHtml(file.name, firstChunkHtml, file.id, lang, {
+          segmented: true,
+          currentChunk: requestedChunk,
+          totalChunks,
+          nonce,
+          token: parsedUrl.searchParams.get('token') || ''
+        })
         res.writeHead(200, {
           'Content-Type': 'text/html; charset=utf-8',
           'Content-Security-Policy':
-            "default-src 'none'; img-src 'self' data: https: http:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+            `default-src 'none'; img-src 'self' data: https: http:; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
           'X-Content-Type-Options': 'nosniff'
         })
         res.end(html)
@@ -1174,10 +1264,441 @@ export class LanShareServer {
 </html>`
   }
 
-  private renderMarkdownReaderHtml(fileName: string, content: string, fileId: string, lang: string): string {
+  private renderMarkdownReaderHtml(
+    fileName: string,
+    safeBody: string,
+    fileId: string,
+    lang: string,
+    segmentOpts?: {
+      segmented: boolean
+      currentChunk: number
+      totalChunks: number
+      nonce: string
+      token: string
+    }
+  ): string {
     const safeTitle = this.escapeHtml(fileName)
     const readerSuffix = this.escapeHtml(this.tr(lang, 'lanShare.webReaderSuffix'))
-    const safeBody = this.convertMarkdownToHtml(content)
+    const isSegmented = Boolean(segmentOpts?.segmented && segmentOpts.totalChunks > 1)
+    const currentChunk = segmentOpts?.currentChunk ?? 1
+    const totalChunks = segmentOpts?.totalChunks ?? 1
+    const tokenQuery = segmentOpts?.token ? `&token=${encodeURIComponent(segmentOpts.token)}` : ''
+    const isZh = lang.toLowerCase().startsWith('zh')
+    const txtSegmentProgress = isZh ? `已加载 ${currentChunk} / ${totalChunks} 段` : `Loaded ${currentChunk} / ${totalChunks} sections`
+    const txtLoadNext = isZh ? '加载下一段' : 'Load Next'
+    const txtLoadAll = isZh ? '展开全部' : 'Load All'
+    const txtAllLoaded = isZh ? `全部 ${totalChunks} 段已加载` : `All ${totalChunks} sections loaded`
+    const txtLoading = isZh ? '正在加载下一段…' : 'Loading next section…'
+
+    const segmentedBannerHtml = isSegmented
+      ? `<div class="segment-bar" id="segment-bar" data-current="${currentChunk}" data-total="${totalChunks}">
+    <span class="segment-status" id="segment-status">${this.escapeHtml(txtSegmentProgress)}</span>
+    <div class="segment-actions">
+      ${currentChunk < totalChunks ? `<a class="nav-btn segment-link" id="load-next-btn" href="/api/preview/${fileId}?chunk=${currentChunk + 1}${tokenQuery}">${this.escapeHtml(txtLoadNext)}</a>` : ''}
+      <a class="nav-btn segment-link" id="load-all-btn" href="/api/preview/${fileId}?view=all${tokenQuery}">${this.escapeHtml(txtLoadAll)}</a>
+    </div>
+  </div>`
+      : ''
+
+    const segmentedFooterHtml = isSegmented && currentChunk < totalChunks
+      ? `<div class="segment-sentinel" id="segment-sentinel" aria-live="polite">${this.escapeHtml(txtLoading)}</div>`
+      : ''
+
+    const segmentedScriptHtml = isSegmented
+      ? `<script nonce="${segmentOpts!.nonce}">
+(function () {
+  var current = ${currentChunk};
+  var total = ${totalChunks};
+  var loading = false;
+  var loadedAll = current >= total;
+  var fileId = ${JSON.stringify(fileId)};
+  var token = ${JSON.stringify(segmentOpts!.token || '')};
+  var article = document.getElementById('article-root');
+  var statusEl = document.getElementById('segment-status');
+  var sentinel = document.getElementById('segment-sentinel');
+  var nextBtn = document.getElementById('load-next-btn');
+  var allBtn = document.getElementById('load-all-btn');
+  var tokenPart = token ? '&token=' + encodeURIComponent(token) : '';
+  var allDoneText = ${JSON.stringify(txtAllLoaded)};
+  var isZh = ${JSON.stringify(isZh)};
+  var MAX_COPY_CHARS = 50000;
+  var copyNoticeTimer = 0;
+
+  var chunkHtmlCache = Object.create(null);
+  var activeViewChunks = Object.create(null);
+  var copyLock = false;
+  var copyLockTimer = 0;
+  var findOrPrintLock = false;
+  var dehydrateScheduled = false;
+  var viewObserver = null;
+  var lastViewportHeight = window.innerHeight || 800;
+  var isActivelyScrolling = false;
+  var scrollIdleTimer = 0;
+
+  function withWindowScrollAnchor(fn) {
+    if (!article || (window.scrollY || window.pageYOffset || 0) <= 0) {
+      fn();
+      return;
+    }
+    var chunks = article.querySelectorAll('.article-chunk[data-chunk]');
+    var anchorEl = null;
+    var anchorTopBefore = 0;
+    for (var i = 0; i < chunks.length; i++) {
+      var el = chunks[i];
+      if (el.getAttribute('data-dehydrated') === '1') continue;
+      var rect = el.getBoundingClientRect();
+      if (rect.height > 0 && rect.bottom > 1) {
+        anchorEl = el;
+        anchorTopBefore = rect.top;
+        break;
+      }
+    }
+    fn();
+    if (anchorEl && anchorEl.isConnected) {
+      var anchorTopAfter = anchorEl.getBoundingClientRect().top;
+      var delta = anchorTopAfter - anchorTopBefore;
+      if (Math.abs(delta) >= 0.5) {
+        window.scrollBy(0, delta);
+      }
+    }
+  }
+
+  function getHalfBufferPx() {
+    var vh = window.innerHeight || 800;
+    return Math.max(Math.round(vh * 2), 320);
+  }
+
+  function hasActiveSelection() {
+    var sel = window.getSelection ? window.getSelection() : null;
+    return !!(sel && sel.rangeCount > 0 && !sel.isCollapsed);
+  }
+
+  function isDehydrationPaused() {
+    return copyLock || findOrPrintLock || hasActiveSelection();
+  }
+
+  function hydrateChunkEl(el) {
+    if (!el || el.getAttribute('data-dehydrated') !== '1') return;
+    var num = el.getAttribute('data-chunk');
+    if (!num) return;
+    var cachedHtml = chunkHtmlCache[num];
+    if (cachedHtml !== undefined) {
+      el.innerHTML = cachedHtml;
+      el.removeAttribute('data-dehydrated');
+      el.style.minHeight = '';
+      return;
+    }
+    fetch('/api/preview/' + encodeURIComponent(fileId) + '?format=fragment&chunk=' + encodeURIComponent(num) + tokenPart)
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+      .then(function (html) {
+        var box = document.createElement('div');
+        box.innerHTML = html;
+        var sec = box.querySelector('[data-chunk]');
+        var inner = sec ? sec.innerHTML : html;
+        chunkHtmlCache[num] = inner;
+        if (el.getAttribute('data-dehydrated') === '1') {
+          el.innerHTML = inner;
+          el.removeAttribute('data-dehydrated');
+          el.style.minHeight = '';
+        }
+      })
+      .catch(function () {});
+  }
+
+  function hydrateAllChunks() {
+    if (!article) return;
+    var chunks = article.querySelectorAll('.article-chunk[data-dehydrated="1"]');
+    for (var i = 0; i < chunks.length; i++) {
+      hydrateChunkEl(chunks[i]);
+    }
+  }
+
+  function runDehydratePass() {
+    dehydrateScheduled = false;
+    if (!article || isDehydrationPaused()) return;
+    if (isActivelyScrolling) {
+      var liveCount = article.querySelectorAll('.article-chunk[data-chunk]:not([data-dehydrated="1"])').length;
+      if (liveCount < 25) return;
+    }
+    var margin = getHalfBufferPx();
+    var vh = window.innerHeight || 800;
+    var sel = window.getSelection ? window.getSelection() : null;
+    var chunks = article.querySelectorAll('.article-chunk[data-chunk]');
+    withWindowScrollAnchor(function () {
+      for (var i = 0; i < chunks.length; i++) {
+        var el = chunks[i];
+        var num = el.getAttribute('data-chunk');
+        if (!num || activeViewChunks[num]) continue;
+        if (el.getAttribute('data-dehydrated') === '1') continue;
+        var rect = el.getBoundingClientRect();
+        if (rect.bottom >= -margin && rect.top <= vh + margin) continue;
+        if (sel && sel.rangeCount > 0 && !sel.isCollapsed && sel.containsNode && sel.containsNode(el, true)) continue;
+        var h = rect.height || el.offsetHeight;
+        if (h > 0) {
+          el.style.minHeight = (Math.round(h * 100) / 100) + 'px';
+        }
+        if (chunkHtmlCache[num] === undefined) {
+          chunkHtmlCache[num] = el.innerHTML;
+        }
+        el.setAttribute('data-dehydrated', '1');
+        el.innerHTML = '';
+      }
+    });
+  }
+
+  function scheduleDehydrate() {
+    if (dehydrateScheduled || isDehydrationPaused()) return;
+    dehydrateScheduled = true;
+    if (typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(runDehydratePass);
+    } else {
+      setTimeout(runDehydratePass, 16);
+    }
+  }
+
+  function setupViewObserver() {
+    if (typeof IntersectionObserver === 'undefined' || !article) return;
+    if (viewObserver) {
+      viewObserver.disconnect();
+    }
+    var margin = getHalfBufferPx();
+    lastViewportHeight = window.innerHeight || 800;
+    viewObserver = new IntersectionObserver(function (entries) {
+      withWindowScrollAnchor(function () {
+        for (var i = 0; i < entries.length; i++) {
+          var entry = entries[i];
+          var el = entry.target;
+          var num = el.getAttribute('data-chunk');
+          if (!num) continue;
+          if (entry.isIntersecting) {
+            activeViewChunks[num] = true;
+            hydrateChunkEl(el);
+          } else {
+            delete activeViewChunks[num];
+          }
+        }
+      });
+      scheduleDehydrate();
+    }, { rootMargin: margin + 'px 0px' });
+
+    var existing = article.querySelectorAll('.article-chunk[data-chunk]');
+    for (var i = 0; i < existing.length; i++) {
+      var chunkEl = existing[i];
+      var chunkNum = chunkEl.getAttribute('data-chunk');
+      if (chunkNum && chunkHtmlCache[chunkNum] === undefined && chunkEl.getAttribute('data-dehydrated') !== '1') {
+        chunkHtmlCache[chunkNum] = chunkEl.innerHTML;
+      }
+      viewObserver.observe(chunkEl);
+    }
+  }
+
+  function appendSegmentHtml(html) {
+    if (!article || !html) return;
+    var temp = document.createElement('div');
+    temp.innerHTML = html;
+    var frag = document.createDocumentFragment();
+    var added = [];
+    while (temp.firstChild) {
+      var node = temp.firstChild;
+      if (node.nodeType === 1 && node.getAttribute && node.getAttribute('data-chunk')) {
+        var cNum = node.getAttribute('data-chunk');
+        chunkHtmlCache[cNum] = node.innerHTML;
+        added.push(node);
+      }
+      frag.appendChild(node);
+    }
+    article.appendChild(frag);
+    if (viewObserver) {
+      for (var i = 0; i < added.length; i++) {
+        viewObserver.observe(added[i]);
+      }
+    }
+    if (findOrPrintLock) {
+      hydrateAllChunks();
+    } else {
+      scheduleDehydrate();
+    }
+  }
+
+  function updateStatus() {
+    if (!statusEl) return;
+    if (current >= total) {
+      statusEl.textContent = allDoneText;
+      if (nextBtn) nextBtn.style.display = 'none';
+      if (allBtn) allBtn.style.display = 'none';
+      if (sentinel) sentinel.style.display = 'none';
+    } else {
+      statusEl.textContent = isZh ? ('已加载 ' + current + ' / ' + total + ' 段') : ('Loaded ' + current + ' / ' + total + ' sections');
+    }
+  }
+
+  function loadChunk(chunkNum) {
+    if (loading || loadedAll || chunkNum > total) return Promise.resolve();
+    loading = true;
+    return fetch('/api/preview/' + encodeURIComponent(fileId) + '?format=fragment&chunk=' + chunkNum + tokenPart)
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+      .then(function (html) {
+        appendSegmentHtml(html);
+        current = chunkNum;
+        if (current >= total) loadedAll = true;
+        updateStatus();
+      })
+      .catch(function () {})
+      .finally(function () {
+        loading = false;
+        if (!loadedAll && sentinel && isNearBottom()) {
+          loadChunk(current + 1);
+        }
+      });
+  }
+
+  function loadRemaining() {
+    if (loading || loadedAll) return;
+    loading = true;
+    var start = current + 1;
+    fetch('/api/preview/' + encodeURIComponent(fileId) + '?format=fragment&from=' + start + '&to=all' + tokenPart)
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+      .then(function (html) {
+        appendSegmentHtml(html);
+        current = total;
+        loadedAll = true;
+        updateStatus();
+      })
+      .catch(function () {})
+      .finally(function () { loading = false; });
+  }
+
+  function isNearBottom() {
+    if (!sentinel) return false;
+    var rect = sentinel.getBoundingClientRect();
+    return rect.top <= window.innerHeight + 500;
+  }
+
+  function engageCopyLock() {
+    copyLock = true;
+    if (copyLockTimer) clearTimeout(copyLockTimer);
+    copyLockTimer = setTimeout(function () {
+      copyLock = false;
+      copyLockTimer = 0;
+      scheduleDehydrate();
+    }, 160);
+  }
+
+  function showCopyLimitNotice() {
+    if (!statusEl) return;
+    statusEl.textContent = isZh
+      ? '单次最多复制 50,000 字符，已截取前部分；完整内容请点击「下载源文件」'
+      : 'Copy capped at 50,000 characters; use "Download Source" for the full file.';
+    if (copyNoticeTimer) clearTimeout(copyNoticeTimer);
+    copyNoticeTimer = setTimeout(function () {
+      copyNoticeTimer = 0;
+      updateStatus();
+    }, 4500);
+  }
+
+  function truncateSelectedText(rawText) {
+    if (!rawText || rawText.length <= MAX_COPY_CHARS) return rawText;
+    var end = MAX_COPY_CHARS;
+    var prev = rawText.charCodeAt(end - 1);
+    if (prev >= 0xD800 && prev <= 0xDBFF) end -= 1;
+    var slice = rawText.slice(0, end);
+    var minBreak = Math.floor(end * 0.7);
+    var nl = slice.lastIndexOf(String.fromCharCode(10));
+    return nl > minBreak ? slice.slice(0, nl) : slice;
+  }
+
+  function handleRestrictedCopy(e) {
+    engageCopyLock();
+    var sel = window.getSelection ? window.getSelection() : null;
+    var text = sel ? sel.toString() : '';
+    if (text && text.length > MAX_COPY_CHARS && e && e.clipboardData) {
+      e.preventDefault();
+      e.clipboardData.setData('text/plain', truncateSelectedText(text));
+      showCopyLimitNotice();
+    }
+  }
+
+  setupViewObserver();
+
+  document.addEventListener('copy', handleRestrictedCopy);
+  document.addEventListener('cut', handleRestrictedCopy);
+  document.addEventListener('selectionchange', function () {
+    if (!hasActiveSelection()) {
+      scheduleDehydrate();
+    }
+  });
+
+  window.addEventListener('beforeprint', function () {
+    findOrPrintLock = true;
+    hydrateAllChunks();
+  });
+  window.addEventListener('afterprint', function () {
+    findOrPrintLock = false;
+    scheduleDehydrate();
+  });
+
+  var resizeTimer = 0;
+  window.addEventListener('scroll', function () {
+    isActivelyScrolling = true;
+    if (scrollIdleTimer) clearTimeout(scrollIdleTimer);
+    scrollIdleTimer = setTimeout(function () {
+      scrollIdleTimer = 0;
+      isActivelyScrolling = false;
+      scheduleDehydrate();
+      if (!loading && !loadedAll && isNearBottom()) {
+        loadChunk(current + 1);
+      }
+    }, 120);
+  }, { passive: true });
+  window.addEventListener('resize', function () {
+    if (Math.abs((window.innerHeight || 800) - lastViewportHeight) < 120) return;
+    if (resizeTimer) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function () {
+      setupViewObserver();
+      scheduleDehydrate();
+    }, 150);
+  });
+
+  if (nextBtn) {
+    nextBtn.addEventListener('click', function (e) {
+      e.preventDefault();
+      loadChunk(current + 1);
+    });
+  }
+  if (allBtn) {
+    allBtn.addEventListener('click', function (e) {
+      e.preventDefault();
+      loadRemaining();
+    });
+  }
+  window.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'F')) {
+      findOrPrintLock = true;
+      hydrateAllChunks();
+      loadRemaining();
+    } else if (e.key === 'Escape' && findOrPrintLock) {
+      findOrPrintLock = false;
+      scheduleDehydrate();
+    }
+  });
+
+  if (typeof IntersectionObserver !== 'undefined' && sentinel) {
+    var io = new IntersectionObserver(function (entries) {
+      for (var i = 0; i < entries.length; i++) {
+        if (entries[i].isIntersecting) {
+          loadChunk(current + 1);
+          break;
+        }
+      }
+    }, { rootMargin: '500px 0px' });
+    io.observe(sentinel);
+  }
+  if (!loadedAll && sentinel && isNearBottom()) {
+    loadChunk(current + 1);
+  }
+})();
+</script>`
+      : ''
 
     return `<!DOCTYPE html>
 <html lang="${this.escapeHtml(lang)}">
@@ -1385,6 +1906,45 @@ export class LanShareServer {
       margin: 1em 0;
       border: 1px solid var(--border);
     }
+    .article-chunk {
+      display: flow-root;
+      box-sizing: border-box;
+    }
+    .article-chunk[data-dehydrated="1"] {
+      box-sizing: border-box;
+      overflow: hidden;
+      contain: layout style;
+    }
+    .segment-bar {
+      max-width: 840px;
+      margin: 0 auto 18px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+    .segment-actions {
+      display: flex;
+      gap: 8px;
+    }
+    .segment-link {
+      padding: 4px 10px;
+      font-size: 12px;
+    }
+    .segment-sentinel {
+      max-width: 840px;
+      margin: 20px auto 0;
+      padding: 12px;
+      text-align: center;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
   </style>
 </head>
 <body>
@@ -1392,9 +1952,12 @@ export class LanShareServer {
     <a href="/" class="nav-btn">${this.escapeHtml(this.tr(lang, 'lanShare.webBackToList'))}</a>
     <a href="/api/download/${fileId}" class="nav-btn">${this.escapeHtml(this.tr(lang, 'lanShare.webDownloadSource'))}</a>
   </div>
-  <div class="article">
+  ${segmentedBannerHtml}
+  <div class="article" id="article-root">
     ${safeBody}
   </div>
+  ${segmentedFooterHtml}
+  ${segmentedScriptHtml}
 </body>
 </html>`
   }

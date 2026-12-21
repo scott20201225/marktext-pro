@@ -96,6 +96,11 @@
                 @keydown.enter.prevent="renameRootFromKeyboard"
                 @blur="renameRootOnBlur"
         >
+        <span
+          v-if="isWorkspaceScanning"
+          class="workspace-scan-dot"
+          aria-hidden="true"
+        />
         <button
           class="tree-action-button"
           type="button"
@@ -222,7 +227,7 @@ const editorStore = useEditorStore()
 const preferencesStore = usePreferencesStore()
 
 // Computed properties
-const { createCache, renameCache, clipboard, activeItem } = storeToRefs(projectStore)
+const { createCache, renameCache, clipboard, activeItem, isWorkspaceScanning } = storeToRefs(projectStore)
 const { openedFilesInSidebar } = storeToRefs(preferencesStore)
 
 const isRootActive = computed<boolean>(() => {
@@ -686,5 +691,18 @@ input.rename {
 }
 .bold {
   font-weight: 600;
+}
+.workspace-scan-dot {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--highlightThemeColor, #3b82f6);
+  animation: workspace-scan-pulse 1s ease-in-out infinite;
+}
+@keyframes workspace-scan-pulse {
+  0%, 100% { opacity: 0.3; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.15); }
 }
 </style>

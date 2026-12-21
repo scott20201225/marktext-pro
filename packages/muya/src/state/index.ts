@@ -51,9 +51,18 @@ class JSONState {
     private _rafId: number | null = null;
 
     private _state: TState[] = [];
+    private _lastContentLength = 0;
 
     constructor(private _muya: Muya, stateOrMarkdown: TState[] | string) {
         this.setContent(stateOrMarkdown);
+    }
+
+    get lastContentLength(): number {
+        return this._lastContentLength;
+    }
+
+    private _invalidateInlineLabels() {
+        this._muya.editor?.inlineRenderer?.invalidateLabels();
     }
 
     private _apply(op: JSONOp) {
@@ -63,6 +72,7 @@ class JSONState {
         if (op === null)
             return;
         this._state = asState(json1.type.apply(asDoc(this._state), op));
+        this._invalidateInlineLabels();
     }
 
     setContent(content: TState[] | string) {
@@ -84,10 +94,14 @@ class JSONState {
 
     private _setState(state: TState[]) {
         this._state = state;
+        this._lastContentLength = 0;
+        this._invalidateInlineLabels();
     }
 
     private _setMarkdown(markdown: string) {
+        this._lastContentLength = markdown.length;
         this._state = this.markdownToState(markdown);
+        this._invalidateInlineLabels();
     }
 
     // Parse markdown into a block-state array with the editor's current
@@ -217,6 +231,14 @@ class JSONState {
             prevDoc,
             doc,
         });
+    }
+
+    /**
+     * Read-only access to the internal state array without deep-cloning.
+     * Callers must never mutate the returned array or its nodes.
+     */
+    peekState(): readonly TState[] {
+        return this._state;
     }
 
     getState(): TState[] {
