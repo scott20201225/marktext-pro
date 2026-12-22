@@ -956,7 +956,7 @@ export class ScrollPage extends Parent {
         }
         this._windowTopPx = topPx;
         this._windowBottomPx = bottomPx;
-            this._windowAnchorScreen = height > 0
+        this._windowAnchorScreen = height > 0
             ? Math.max(0, root.scrollTop || 0) / height
             : 0;
         this._lastMeasuredScrollHeight = root.scrollHeight || 0;
@@ -1245,6 +1245,7 @@ export class ScrollPage extends Parent {
         const height = root.clientHeight || this._lastViewportHeight || 0;
         if (height > 0)
             this._windowAnchorScreen = Math.max(0, root.scrollTop || 0) / height;
+        this._lastMeasuredScrollHeight = root.scrollHeight || 0;
         if (this._pendingEvictBlocks.size > 0 && !this._wholeDocumentRetained)
             this._scheduleEvictSweep();
         return true;
