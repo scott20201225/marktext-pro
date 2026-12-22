@@ -137,6 +137,8 @@ export class ScrollPage extends Parent {
     private _windowBottomPx = 0;
     private _windowAnchorScreen = 0;
     private _wholeDocumentRetained = false;
+    private _windowShiftCheckFromContent = false;
+    private _lastMeasuredScrollHeight = 0;
     private _observedBlocks = new Set<Parent>();
     private _observedFirst: Parent | null = null;
     private _observedLast: Parent | null = null;
@@ -788,7 +790,7 @@ export class ScrollPage extends Parent {
         };
     }
 
-    private _syncWindowMarginIfNeeded(root: HTMLElement): void {
+    private _syncWindowMarginIfNeeded(root: HTMLElement, fromContentChange = false): void {
         if (!this._viewportWindowEnabled || !this.muya?.domNode || this.muya.isDestroyed)
             return;
 
@@ -811,6 +813,21 @@ export class ScrollPage extends Parent {
             if (Math.abs(currentScreen - this._windowAnchorScreen) >= this._getViewportWindowShiftScreens())
                 this._windowAnchorScreen = currentScreen;
             return;
+        }
+
+        if (fromContentChange) {
+            const scrollHeight = root.scrollHeight || 0;
+            const lastScrollHeight = this._lastMeasuredScrollHeight;
+            this._lastMeasuredScrollHeight = scrollHeight;
+            // Large single-edit content shifts (deleting/pasting many screens)
+            // move previously dehydrated blocks far enough that the scroll
+            // anchor alone would not trigger a window rebuild.
+            if (height > 0 && lastScrollHeight > 0 && Math.abs(scrollHeight - lastScrollHeight) >= height) {
+                this._createViewportObserver(root);
+                if (this._pendingEvictBlocks.size > 0)
+                    this._scheduleEvictSweep();
+                return;
+            }
         }
 
         // Only shift the retained window after scrolling a full 5-screen step.
@@ -873,7 +890,7 @@ export class ScrollPage extends Parent {
                     return;
                 const root = this._getScrollContainer() || this.muya.domNode;
                 if (root)
-                    this._scheduleWindowShiftCheck(root);
+                    this._scheduleWindowShiftCheck(root, true);
             };
             this.muya.eventCenter.on('json-change', this._jsonChangeHandler);
         }
@@ -939,9 +956,10 @@ export class ScrollPage extends Parent {
         }
         this._windowTopPx = topPx;
         this._windowBottomPx = bottomPx;
-        this._windowAnchorScreen = height > 0
+            this._windowAnchorScreen = height > 0
             ? Math.max(0, root.scrollTop || 0) / height
             : 0;
+        this._lastMeasuredScrollHeight = root.scrollHeight || 0;
         if (fitsFull)
             this._pendingEvictBlocks.clear();
 
@@ -1296,7 +1314,9 @@ export class ScrollPage extends Parent {
         this._observedLast = blocks[range.end] ?? null;
     }
 
-    private _scheduleWindowShiftCheck(scrollEl: HTMLElement): void {
+    private _scheduleWindowShiftCheck(scrollEl: HTMLElement, fromContentChange = false): void {
+        if (fromContentChange)
+            this._windowShiftCheckFromContent = true;
         if (this._observeRefreshRafId !== null)
             return;
         const schedule = typeof requestAnimationFrame === 'function'
@@ -1305,8 +1325,10 @@ export class ScrollPage extends Parent {
 
         this._observeRefreshRafId = schedule(() => {
             this._observeRefreshRafId = null;
+            const fromContent = this._windowShiftCheckFromContent;
+            this._windowShiftCheckFromContent = false;
             if (!this.muya.isDestroyed && this._viewportWindowEnabled && this._viewportObserver)
-                this._syncWindowMarginIfNeeded(scrollEl);
+                this._syncWindowMarginIfNeeded(scrollEl, fromContent);
         });
     }
 
@@ -1664,6 +1686,8 @@ export class ScrollPage extends Parent {
         this._dehydratedBlocks.clear();
         this._windowAnchorScreen = 0;
         this._wholeDocumentRetained = false;
+        this._windowShiftCheckFromContent = false;
+        this._lastMeasuredScrollHeight = 0;
     }
 
     private _scheduleEvictSweep(): void {
