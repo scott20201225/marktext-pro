@@ -37,7 +37,7 @@ class MockIntersectionObserver {
 
 const flushRaf = () => new Promise<void>(resolve => setTimeout(resolve, 35));
 
-describe('ScrollPage 1x5 viewport dehydration and selection/copy locks', () => {
+describe('ScrollPage 10x10 viewport dehydration and selection/copy locks', () => {
     let origIO: unknown;
     let host: HTMLElement | null = null;
     let muya: Muya | null = null;
@@ -530,18 +530,45 @@ describe('ScrollPage 1x5 viewport dehydration and selection/copy locks', () => {
         }
 
         const initialCount = MockIntersectionObserver.instances.length;
+        const scrollPage = muya.editor.scrollPage as any;
 
-        // 4 screens down: still inside the same 5-screen step, no observer rebuild.
+        // 4 screens down: still inside the same 5-screen step, no window shift.
         Object.defineProperty(muya.domNode, 'scrollTop', { value: 2400, configurable: true });
         muya.domNode.dispatchEvent(new Event('scroll'));
-        await new Promise(resolve => setTimeout(resolve, 150));
+        await new Promise(resolve => setTimeout(resolve, 80));
+        expect(scrollPage._windowAnchorScreen).toBe(0);
         expect(MockIntersectionObserver.instances.length).toBe(initialCount);
 
-        // 5 screens down: shift the window and prebuild the next range asynchronously.
+        // 5 screens down: shift happens from the scroll rAF (before the 120ms idle
+        // timer), while reusing the single observer for the constant ±10 margin.
         Object.defineProperty(muya.domNode, 'scrollTop', { value: 3000, configurable: true });
         muya.domNode.dispatchEvent(new Event('scroll'));
-        await new Promise(resolve => setTimeout(resolve, 150));
-        expect(MockIntersectionObserver.instances.length).toBeGreaterThan(initialCount);
+        await new Promise(resolve => setTimeout(resolve, 80));
+        expect(scrollPage._windowAnchorScreen).toBeCloseTo(5, 1);
+        expect(MockIntersectionObserver.instances.length).toBe(initialCount);
         expect(MockIntersectionObserver.instances.at(-1)!.options.rootMargin).toBe('6000px 0px 6000px 0px');
+    });
+
+    it('re-evaluates whole-document retention when pending render is flushed by a jump', async () => {
+        host = document.createElement('div');
+        document.body.appendChild(host);
+
+        const md = buildLargeMarkdown(85);
+        muya = new Muya(host, { markdown: md });
+        Object.defineProperty(muya.domNode, 'clientHeight', { value: 600, configurable: true });
+        Object.defineProperty(muya.domNode, 'scrollHeight', { value: 600 * 18, configurable: true });
+        muya.init();
+
+        const scrollPage = muya.editor.scrollPage as any;
+        expect(scrollPage.hasPendingRender()).toBe(true);
+        expect(scrollPage._wholeDocumentRetained).toBe(true);
+
+        // Simulate the document growing past 21 screens before a TOC/search jump
+        // flushes the remaining pending blocks in one call.
+        Object.defineProperty(muya.domNode, 'scrollHeight', { value: 600 * 40, configurable: true });
+        scrollPage.flushPendingRender();
+
+        expect(scrollPage.hasPendingRender()).toBe(false);
+        expect(scrollPage._wholeDocumentRetained).toBe(false);
     });
 });
