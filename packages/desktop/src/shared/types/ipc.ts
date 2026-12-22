@@ -54,7 +54,10 @@ import type {
   UnsavedFile,
   UnsavedDrawioFile,
   UnsavedKdbxFile,
-  UnsavedMindMapFile
+  UnsavedMindMapFile,
+  InspectPasteResult,
+  ExecutePasteResult,
+  PasteConflictResolution
 } from './files'
 import type { MindMapStructure } from './files'
 import type {
@@ -306,6 +309,16 @@ export interface IpcInvokeChannels {
   }
   'mt::fs-trash-item': { args: [pathname: string]; ret: boolean | void }
   'mt::fs::copy': { args: [src: string, dest: string]; ret: void }
+  'mt::fs::inspect-paste': { args: [src: string, dest: string]; ret: InspectPasteResult }
+  'mt::fs::paste': {
+    args: [
+      type: 'cut' | 'copy',
+      src: string,
+      dest: string,
+      resolution?: PasteConflictResolution
+    ]
+    ret: ExecutePasteResult
+  }
   'mt::fs::empty-dir': { args: [path: string]; ret: void }
   'mt::fs::ensure-dir': { args: [path: string]; ret: void }
   'mt::fs::is-directory': { args: [path: string]; ret: boolean }

@@ -81,7 +81,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, nextTick, computed } from 'vue'
+import { ref, onMounted, nextTick, computed, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useProjectStore } from '@/store/project'
 import { useMarkShareStore } from '@/store/markShare'
@@ -132,8 +132,24 @@ const renameInput = ref<HTMLInputElement | null>(null)
 const input = ref<HTMLInputElement | null>(null)
 let skipNextBlur = false
 
-// Use a local reactive state for isCollapsed that syncs with the prop
+// Sync local collapse state bidirectionally with the store node so workspace
+// refreshes preserve expanded folders and store-driven expansions update live.
 const isCollapsed = ref<boolean>(!!props.folder.isCollapsed)
+
+const setCollapsed = (next: boolean): void => {
+  isCollapsed.value = next
+  props.folder.isCollapsed = next
+}
+
+watch(
+  () => [props.folder, props.folder.isCollapsed] as const,
+  ([, collapsed]) => {
+    const normalized = !!collapsed
+    if (isCollapsed.value !== normalized) {
+      isCollapsed.value = normalized
+    }
+  }
+)
 
 const { renameCache } = storeToRefs(projectStore)
 const { createCache } = storeToRefs(projectStore)
@@ -167,7 +183,7 @@ const handleInputFocus = (): void => {
   // is null while collapsed, so New File on a collapsed folder did nothing
   // (#3439).
   if (createCache.value.dirname !== props.folder.pathname) return
-  isCollapsed.value = false
+  setCollapsed(false)
   nextTick(() => {
     if (input.value) {
       input.value.focus()
@@ -203,7 +219,7 @@ const folderNameDoubleClick = (event: MouseEvent): void => {
 }
 
 const toggleCollapsed = (): void => {
-  isCollapsed.value = !isCollapsed.value
+  setCollapsed(!isCollapsed.value)
 }
 
 const showFolderActionMenu = (event: MouseEvent): void => {

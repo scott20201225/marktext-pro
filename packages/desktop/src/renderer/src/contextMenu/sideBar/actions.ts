@@ -35,8 +35,8 @@ export const copyPath = (_menuItem?: MenuItemArg, _browserWindow?: BrowserWindow
   bus.emit('SIDEBAR::copy-path')
 }
 
-export const cut = (_menuItem?: MenuItemArg, _browserWindow?: BrowserWindowArg): void => {
-  bus.emit('SIDEBAR::copy-cut', 'cut')
+export const moveTo = (_menuItem?: MenuItemArg, _browserWindow?: BrowserWindowArg): void => {
+  bus.emit('SIDEBAR::move-to')
 }
 
 export const paste = (_menuItem?: MenuItemArg, _browserWindow?: BrowserWindowArg): void => {

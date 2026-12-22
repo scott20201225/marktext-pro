@@ -83,11 +83,11 @@ export const getCopyPath = () => ({
   }
 })
 
-export const getCUT = () => ({
-  label: t('contextMenu.sideBar.cut'),
-  id: 'cutMenuItem',
+export const getMoveTo = () => ({
+  label: t('contextMenu.sideBar.moveTo'),
+  id: 'moveToMenuItem',
   click(_menuItem: unknown, _browserWindow: unknown) {
-    contextMenu.cut()
+    contextMenu.moveTo()
   }
 })
 
@@ -146,7 +146,7 @@ export const NEW_MINDMAP = getNewMindMapMenu()
 export const NEW_DIRECTORY = getNewDirectory()
 export const COPY = getCOPY()
 export const COPY_PATH = getCopyPath()
-export const CUT = getCUT()
+export const MOVE_TO = getMoveTo()
 export const PASTE = getPASTE()
 export const RENAME = getRENAME()
 export const DELETE = getDELETE()

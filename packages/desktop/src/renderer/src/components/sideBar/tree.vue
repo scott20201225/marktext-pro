@@ -291,7 +291,7 @@ const createFile = (): void => {
 
 const handleRootContextMenu = (event: MouseEvent): void => {
   projectStore.CHANGE_ACTIVE_ITEM(props.projectTree)
-  showContextMenu(event, !!clipboard.value)
+  showContextMenu(event, !!clipboard.value, false)
 }
 
 const showRootActionMenu = (event: MouseEvent): void => {
@@ -304,7 +304,8 @@ const showRootActionMenu = (event: MouseEvent): void => {
       clientX: rect ? rect.left + rect.width / 2 : event.clientX,
       clientY: rect ? rect.bottom : event.clientY
     },
-    !!clipboard.value
+    !!clipboard.value,
+    false
   )
 }
 
