@@ -1028,6 +1028,8 @@ export class ScrollPage extends Parent {
             this._rebuildObservedWindow(root, previousObserved, forceQueueAllOutside);
             if (fitsFull && this._dehydratedBlocks.size > 0)
                 this.ensureAllHydrated();
+            if (this._pendingEvictBlocks.size > 0 && !this._wholeDocumentRetained)
+                this._scheduleEvictSweep();
         }
     }
 
@@ -1220,7 +1222,14 @@ export class ScrollPage extends Parent {
         if (!this._hasMeasurableViewportGeometry(root))
             return false;
         this._rebuildObservedWindow(root);
-        return !this._coarseWindowFallback;
+        if (this._coarseWindowFallback)
+            return false;
+        const height = root.clientHeight || this._lastViewportHeight || 0;
+        if (height > 0)
+            this._windowAnchorScreen = Math.max(0, root.scrollTop || 0) / height;
+        if (this._pendingEvictBlocks.size > 0 && !this._wholeDocumentRetained)
+            this._scheduleEvictSweep();
+        return true;
     }
 
     private _rebuildObservedWindow(
