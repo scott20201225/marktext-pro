@@ -386,7 +386,8 @@ export class SshEngineSession {
 
       const target = `${this.config.username ? `${this.config.username}@` : ''}${this.config.host}:${this.config.port || 22}`
       const jumpHost = (this.config.jumpHost || '').trim()
-      this.onDataCallback(`\x1b[90m${t('terminal.connecting', { target })}${jumpHost ? ` (via ${jumpHost})` : ''}\x1b[0m\r\n`)
+      const jumpPortForDisplay = Number(this.config.jumpPort) || 22
+            this.onDataCallback(`\x1b[90m${t('terminal.connecting', { target })}${jumpHost ? ` (via ${jumpHost}:${jumpPortForDisplay})` : ''}\x1b[0m\r\n`)
 
       const handleConnectionError = (err: any): void => {
         console.error(`[Terminal/SSH] Connection error on ${this.config.host}:`, err)
@@ -398,7 +399,8 @@ export class SshEngineSession {
         this.cleanupJump()
         const errMsg = err?.message || String(err)
         const errDetail = err?.code ? ` (${err.code})` : (err?.level ? ` [${err.level}]` : '')
-        const fullErr = `${errMsg}${errDetail}`
+        const forwardDisabled = /port forwarding is disabled|administratively prohibited/i.test(errMsg)
+        const fullErr = `${errMsg}${errDetail}${forwardDisabled ? `\n${t('terminal.jumpForwardDisabled')}` : ''}`
         this.onDataCallback(`\r\n\x1b[31;1m${t('terminal.connectionFailed', { error: fullErr })}\x1b[0m\r\n`)
         this.onStatusCallback({ ...this.getSessionInfo(), error: fullErr })
         if (!isResolved) {
@@ -475,6 +477,9 @@ export class SshEngineSession {
 
       const jumpUsername = (this.config.jumpUsername || this.config.username || 'root').trim()
       const jumpPassword = this.config.jumpPassword || this.config.password || ''
+      const jumpAuthType =
+        this.config.jumpAuthType ||
+        (this.config.jumpPrivateKey ? 'privateKey' : 'password')
       const jumpConfig: ConnectConfig = {
         host: jumpHost,
         port: Number(this.config.jumpPort) || 22,
@@ -483,23 +488,67 @@ export class SshEngineSession {
         tryKeyboard: true
       }
 
-      if (this.config.jumpPassword) {
-        jumpConfig.password = this.config.jumpPassword
-      } else if (this.config.authType === 'privateKey' && this.config.privateKey) {
-        // Allow the target private key to authenticate the jump host when no jump password is configured.
-        jumpConfig.privateKey = this.config.privateKey
-        if (this.config.passphrase) {
-          jumpConfig.passphrase = this.config.passphrase
+      if (jumpAuthType === 'privateKey') {
+        const jumpKey =
+          this.config.jumpPrivateKey ||
+          (this.config.authType === 'privateKey' ? this.config.privateKey : '')
+        jumpConfig.privateKey = jumpKey
+        const jumpPassphrase =
+          this.config.jumpPassphrase ||
+          (this.config.jumpPrivateKey ? '' : this.config.passphrase)
+        if (jumpPassphrase) jumpConfig.passphrase = jumpPassphrase
+        if (this.config.jumpPassword && !jumpKey) {
+          jumpConfig.password = this.config.jumpPassword
         }
+      } else if (this.config.jumpPassword) {
+        jumpConfig.password = this.config.jumpPassword
+      } else if (this.config.authType === 'privateKey' && this.config.privateKey && !this.config.jumpPrivateKey) {
+        // Backward compatibility: reuse target private key for the jump host.
+        jumpConfig.privateKey = this.config.privateKey
+        if (this.config.passphrase) jumpConfig.passphrase = this.config.passphrase
       } else if (jumpPassword) {
         jumpConfig.password = jumpPassword
       }
 
-      console.log(`[Terminal/SSH] Jump host connecting: ${jumpUsername}@${jumpHost}:${jumpConfig.port}`)
+      console.log(`[Terminal/SSH] Jump host connecting: ${jumpUsername}@${jumpHost}:${jumpConfig.port}`, {
+        jumpAuthType,
+        hasJumpPassword: Boolean(jumpPassword),
+        hasJumpKey: Boolean(jumpConfig.privateKey),
+        hasJumpTotp: Boolean(this.config.jumpTotpSecret)
+      })
 
-      jumpClient.on('keyboard-interactive', (_name, _instructions, _lang, prompts, finish) => {
-        const responses = prompts.map((p) => (/password/i.test(p.prompt) ? jumpPassword : ''))
-        setTimeout(() => finish(responses), 50)
+      jumpClient.on('keyboard-interactive', (_name, instructions, _lang, prompts, finish) => {
+        const processPrompts = async (): Promise<void> => {
+          const responses: string[] = []
+          for (const p of prompts) {
+            const promptText = p.prompt.trim()
+            const isPassword = /password/i.test(promptText)
+            const isTotp = /verification|code|otp|token|one-time|2fa|authenticator/i.test(promptText)
+            if (isTotp && this.config.jumpTotpSecret) {
+              const hostKey = `${jumpUsername}@${jumpHost}:${this.config.jumpPort || 22}`
+              const code = await acquireUniqueTotp(hostKey, this.config.jumpTotpSecret, (msg) => {
+                this.onDataCallback(msg)
+              })
+              if (code) {
+                responses.push(code)
+                continue
+              }
+            }
+            if (isPassword && jumpPassword) {
+              responses.push(jumpPassword)
+              continue
+            }
+            try {
+              const userInput = await this.on2faPromptCallback(promptText, instructions)
+              responses.push(userInput)
+            } catch {
+              responses.push('')
+            }
+          }
+          await new Promise((resolve) => setTimeout(resolve, 100))
+          finish(responses)
+        }
+        processPrompts().catch(() => finish([]))
       })
 
       jumpClient.on('ready', () => {

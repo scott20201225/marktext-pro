@@ -1599,7 +1599,22 @@
     "kdbxeClickRequireVaultDesc": "Please create or open and unlock a key vault (.kdbx) first in order to import this KDBXE key file.",
     "kdbxeFileDeletedTitle": "File Deleted",
     "kdbxeFileDeletedDesc": "This KDBXE key package has been deleted or no longer exists and cannot be imported.",
-    "isBastion": "Bastion host (monitor via current terminal)"
+    "isBastion": "Bastion host (monitor via current terminal)",
+    "noKeyAttachment": "No private key attachment",
+    "chooseSshKey": "Choose key file",
+    "jumpHostSection": "Jump Host / Bastion",
+    "sshLegacyKeyHint": "Legacy key field will be converted to an attachment on save",
+    "bastionAutoHint": "Jump host configured: bastion monitoring mode is enabled automatically",
+    "readyTimeout": "Connection timeout (ms)",
+    "jumpTotpSecret": "Jump host TOTP / 2FA secret",
+    "targetConfigSection": "Target host configuration",
+    "isJumpHost": "This host is a jump/bastion host",
+    "useJumpHost": "Connect through a jump host (ProxyJump)",
+    "jumpConfigHint": "Unchecking clears jump host settings on save; values stay while editing in case of a misclick",
+    "bastionConfigSection": "Current jump/bastion host configuration",
+    "jumpConfigSection": "Jump host configuration (ProxyJump to target)",
+    "keyFromFile": "Key file attachment",
+    "keyFromPaste": "Paste key text"
   },
   "terminal": {
     "title": "Terminal",
@@ -1810,7 +1825,8 @@
       "testFailed": "Connection test failed: {error}",
       "saveSuccess": "Connection config saved",
       "isBastion": "Bastion host (monitor via current terminal)"
-    }
+    },
+    "jumpForwardDisabled": "The jump host has port forwarding disabled (ProxyJump is unavailable). Switch to \"This host is a jump/bastion host\" mode instead."
   },
   "pdf": {
     "document": "PDF Document",

@@ -1926,7 +1926,22 @@
     "kdbxeClickRequireVaultDesc": "이 KDBXE 파일을 가져오려면 먼저 키 보관함(.kdbx)을 새로 만들거나 열어 잠금을 해제하세요.",
     "kdbxeFileDeletedTitle": "파일 삭제됨",
     "kdbxeFileDeletedDesc": "이 KDBXE 키 파일이 삭제되었거나 존재하지 않아 가져올 수 없습니다.",
-    "isBastion": "배스천 호스트 (현재 터미널에서 모니터링)"
+    "isBastion": "배스천 호스트 (현재 터미널에서 모니터링)",
+    "noKeyAttachment": "개인 키 첨부 없음",
+    "chooseSshKey": "키 파일 선택",
+    "jumpHostSection": "점프 / 배스천 호스트",
+    "sshLegacyKeyHint": "이전 개인 키 필드는 저장 시 첨부 파일로 변환됩니다",
+    "bastionAutoHint": "점프 호스트를 설정하면 배스천 모니터링 모드가 자동 활성화됩니다",
+    "readyTimeout": "연결 시간 초과 (ms)",
+    "jumpTotpSecret": "점프 호스트 TOTP / 2FA 키",
+    "targetConfigSection": "대상 호스트 설정",
+    "isJumpHost": "이 호스트는 점프/배스천 호스트",
+    "useJumpHost": "점프 호스트를 통해 연결 (ProxyJump)",
+    "jumpConfigHint": "체크를 해제하면 저장 시 점프 설정이 지워집니다(실수 방지를 위해 저장 전까지 유지)",
+    "bastionConfigSection": "현재 점프/배스천 호스트 설정",
+    "jumpConfigSection": "점프 호스트 설정 (ProxyJump로 대상 연결)",
+    "keyFromFile": "키 파일 첨부",
+    "keyFromPaste": "키 텍스트 붙여넣기"
   },
   "terminal": {
     "title": "Terminal",
@@ -2137,7 +2152,8 @@
       "testFailed": "Connection test failed: {error}",
       "saveSuccess": "Connection config saved",
       "isBastion": "배스천 호스트 (현재 터미널에서 모니터링)"
-    }
+    },
+    "jumpForwardDisabled": "점프 호스트에서 포트 포워딩이 비활성화되어 있습니다(ProxyJump 사용 불가). \"이 호스트는 점프/배스천 호스트\" 모드로 전환하세요."
   },
   "pdf": {
     "document": "PDF 문서",

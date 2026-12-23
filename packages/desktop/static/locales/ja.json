@@ -1926,7 +1926,22 @@
     "kdbxeClickRequireVaultDesc": "KDBXE ファイルをインポートするには、先にキーデータベース（.kdbx）を新規作成または開いてロック解除してください。",
     "kdbxeFileDeletedTitle": "ファイル削除済み",
     "kdbxeFileDeletedDesc": "この KDBXE キーファイルは削除されたか存在しないため、インポートできません。",
-    "isBastion": "踏み台ホスト（現在のターミナルで監視）"
+    "isBastion": "踏み台ホスト（現在のターミナルで監視）",
+    "noKeyAttachment": "秘密鍵添付なし",
+    "chooseSshKey": "キーファイルを選択",
+    "jumpHostSection": "踏み台 / 堡垒ホスト",
+    "sshLegacyKeyHint": "旧秘密鍵フィールドは保存時に添付へ変換されます",
+    "bastionAutoHint": "踏み台を設定すると堡垒監視モードが自動有効になります",
+    "readyTimeout": "接続タイムアウト (ms)",
+    "jumpTotpSecret": "踏み台 TOTP / 2FA シークレット",
+    "targetConfigSection": "ターゲットホスト設定",
+    "isJumpHost": "このホストは踏み台/堡垒ホスト",
+    "useJumpHost": "踏み台経由で接続（ProxyJump）",
+    "jumpConfigHint": "チェックを外すと保存時に踏み台設定が消去されます（誤操作防止のため保存前は保持）",
+    "bastionConfigSection": "現在の踏み台/堡垒ホスト設定",
+    "jumpConfigSection": "踏み台ホスト設定（ProxyJump でターゲットへ）",
+    "keyFromFile": "鍵ファイル添付",
+    "keyFromPaste": "鍵テキストを貼り付け"
   },
   "terminal": {
     "title": "Terminal",
@@ -2137,7 +2152,8 @@
       "testFailed": "Connection test failed: {error}",
       "saveSuccess": "Connection config saved",
       "isBastion": "踏み台ホスト（現在のターミナルで監視）"
-    }
+    },
+    "jumpForwardDisabled": "踏み台ホストでポート転送が無効です（ProxyJump は使用不可）。「このホストは踏み台/堡垒ホスト」モードに切り替えてください。"
   },
   "pdf": {
     "document": "PDF ドキュメント",

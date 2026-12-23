@@ -1934,7 +1934,22 @@
     "kdbxeClickRequireVaultDesc": "請先新增金鑰庫或開啟並解鎖一個金鑰庫（.kdbx），再匯入此 KDBXE 加密金鑰檔案。",
     "kdbxeFileDeletedTitle": "檔案已刪除",
     "kdbxeFileDeletedDesc": "該 KDBXE 金鑰檔案已被刪除或不存在，無法匯入。",
-    "isBastion": "堡壘機（監控跟隨目前終端）"
+    "isBastion": "堡壘機（監控跟隨目前終端）",
+    "noKeyAttachment": "未選擇私鑰附件",
+    "chooseSshKey": "選擇金鑰檔案",
+    "jumpHostSection": "跳轉機 / 堡壘機",
+    "sshLegacyKeyHint": "舊版私鑰欄位將在儲存時轉為附件",
+    "bastionAutoHint": "填寫跳轉機設定後自動啟用堡壘機監控模式",
+    "readyTimeout": "連線逾時 (ms)",
+    "jumpTotpSecret": "跳轉機 TOTP / 2FA 金鑰",
+    "targetConfigSection": "目標機設定",
+    "isJumpHost": "目前設定本身是跳轉機/堡壘機",
+    "useJumpHost": "需要跳轉機（透過跳轉機連線目標機）",
+    "jumpConfigHint": "未勾選時儲存會清除跳轉機設定；儲存前保留輸入以防誤點",
+    "bastionConfigSection": "目前跳轉機/堡壘機設定",
+    "jumpConfigSection": "跳轉機設定（透過跳轉機轉發到目標機）",
+    "keyFromFile": "私鑰檔案附件",
+    "keyFromPaste": "直接輸入私鑰"
   },
   "terminal": {
     "title": "Terminal",
@@ -2145,7 +2160,8 @@
       "testFailed": "Connection test failed: {error}",
       "saveSuccess": "Connection config saved",
       "isBastion": "堡壘機（監控跟隨目前終端）"
-    }
+    },
+    "jumpForwardDisabled": "跳轉機已停用連接埠轉送（ProxyJump 不可用）。請改用「目前設定本身是跳轉機/堡壘機」模式。"
   },
   "pdf": {
     "document": "PDF 文件",

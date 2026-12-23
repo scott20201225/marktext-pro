@@ -17,6 +17,10 @@ export interface ITerminalConnectionConfig {
   jumpPort?: number
   jumpUsername?: string
   jumpPassword?: string
+  jumpAuthType?: 'password' | 'privateKey' | 'interactive'
+  jumpPrivateKey?: string
+  jumpPassphrase?: string
+  jumpTotpSecret?: string
   isBastion?: boolean
   keepaliveInterval?: number
   readyTimeout?: number

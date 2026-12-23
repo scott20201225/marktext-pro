@@ -1926,7 +1926,22 @@
     "kdbxeClickRequireVaultDesc": "Crea o abre y desbloquea una bóveda (.kdbx) primero para importar este archivo KDBXE.",
     "kdbxeFileDeletedTitle": "Archivo eliminado",
     "kdbxeFileDeletedDesc": "Este paquete de claves KDBXE ha sido eliminado o ya no existe y no se puede importar.",
-    "isBastion": "Host bastión (monitorización mediante la terminal actual)"
+    "isBastion": "Host bastión (monitorización mediante la terminal actual)",
+    "noKeyAttachment": "Sin adjunto de clave privada",
+    "chooseSshKey": "Elegir archivo de clave",
+    "jumpHostSection": "Host de salto / bastión",
+    "sshLegacyKeyHint": "El campo de clave antiguo se convertirá en adjunto al guardar",
+    "bastionAutoHint": "Al configurar un host de salto se activa automáticamente el modo de monitorización bastión",
+    "readyTimeout": "Tiempo de conexión (ms)",
+    "jumpTotpSecret": "Secreto TOTP / 2FA del host de salto",
+    "targetConfigSection": "Configuración del host de destino",
+    "isJumpHost": "Este host es un host de salto/bastión",
+    "useJumpHost": "Conectar mediante un host de salto (ProxyJump)",
+    "jumpConfigHint": "Al desmarcar se borran los ajustes de salto al guardar; los valores se conservan antes de guardar",
+    "bastionConfigSection": "Configuración actual del host de salto/bastión",
+    "jumpConfigSection": "Configuración del host de salto (ProxyJump al destino)",
+    "keyFromFile": "Adjunto de archivo de clave",
+    "keyFromPaste": "Pegar texto de clave"
   },
   "terminal": {
     "title": "Terminal",
@@ -2137,7 +2152,8 @@
       "testFailed": "Connection test failed: {error}",
       "saveSuccess": "Connection config saved",
       "isBastion": "Host bastión (monitorización mediante la terminal actual)"
-    }
+    },
+    "jumpForwardDisabled": "El reenvío de puertos está deshabilitado en el host de salto (ProxyJump no disponible). Cambia al modo \"Este host es un host de salto/bastión\"."
   },
   "pdf": {
     "document": "Documento PDF",

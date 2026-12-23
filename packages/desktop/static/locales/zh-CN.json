@@ -2176,7 +2176,22 @@
     "kdbxeClickRequireVaultDesc": "请先新建密钥库或打开并解锁一个密钥库（.kdbx），再导入此 KDBXE 加密密钥文件。",
     "kdbxeFileDeletedTitle": "文件已删除",
     "kdbxeFileDeletedDesc": "该 KDBXE 密钥文件已被删除或不存在，无法导入。",
-    "isBastion": "堡垒机（监控跟随当前终端）"
+    "isBastion": "堡垒机（监控跟随当前终端）",
+    "noKeyAttachment": "未选择私钥附件",
+    "chooseSshKey": "选择密钥文件",
+    "jumpHostSection": "跳转机 / 堡垒机",
+    "sshLegacyKeyHint": "旧版私钥字段将在保存时转为附件",
+    "bastionAutoHint": "填写跳转机配置后自动启用堡垒机监控模式",
+    "readyTimeout": "连接超时 (ms)",
+    "jumpTotpSecret": "跳转机 TOTP / 2FA 密钥",
+    "targetConfigSection": "目标机配置",
+    "isJumpHost": "当前配置本身是跳转机/堡垒机",
+    "useJumpHost": "需要跳转机（通过跳转机连接目标机）",
+    "jumpConfigHint": "未勾选时保存会清空跳转机配置；保存前保留输入以防误点",
+    "bastionConfigSection": "当前跳转机/堡垒机配置",
+    "jumpConfigSection": "跳转机配置（通过跳转机转发到目标机）",
+    "keyFromFile": "私钥文件附件",
+    "keyFromPaste": "直接输入私钥"
   },
   "terminal": {
     "title": "终端",
@@ -2387,7 +2402,8 @@
       "testFailed": "连接测试失败: {error}",
       "saveSuccess": "已保存连接配置",
       "isBastion": "堡垒机（监控跟随当前终端）"
-    }
+    },
+    "jumpForwardDisabled": "跳转机禁止了端口转发（ProxyJump 不可用）。请改用“当前配置本身是跳转机/堡垒机”模式。"
   },
   "pdf": {
     "document": "PDF 文档",

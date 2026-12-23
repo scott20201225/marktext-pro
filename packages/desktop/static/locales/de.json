@@ -1927,7 +1927,22 @@
     "kdbxeClickRequireVaultDesc": "Bitte erstellen oder öffnen und entsperren Sie zuerst einen Schlüsseltresor (.kdbx), um diese KDBXE-Datei zu importieren.",
     "kdbxeFileDeletedTitle": "Datei gelöscht",
     "kdbxeFileDeletedDesc": "Diese KDBXE-Schlüsseldatei wurde gelöscht oder existiert nicht mehr und kann nicht importiert werden.",
-    "isBastion": "Bastion-Host (Überwachung über aktuelles Terminal)"
+    "isBastion": "Bastion-Host (Überwachung über aktuelles Terminal)",
+    "noKeyAttachment": "Kein privater Schlüssel angehängt",
+    "chooseSshKey": "Schlüsseldatei wählen",
+    "jumpHostSection": "Sprung-/Bastion-Host",
+    "sshLegacyKeyHint": "Altes Schlüssel-Feld wird beim Speichern in einen Anhang umgewandelt",
+    "bastionAutoHint": "Bei konfiguriertem Sprunghost wird der Bastion-Überwachungsmodus automatisch aktiviert",
+    "readyTimeout": "Verbindungs-Timeout (ms)",
+    "jumpTotpSecret": "Sprung-Host TOTP / 2FA-Geheimnis",
+    "targetConfigSection": "Zielhost-Konfiguration",
+    "isJumpHost": "Dieser Host ist ein Sprung-/Bastion-Host",
+    "useJumpHost": "Über Sprunghost verbinden (ProxyJump)",
+    "jumpConfigHint": "Deaktivieren löscht die Sprunghost-Einstellungen beim Speichern; Eingaben bleiben bis zum Speichern erhalten",
+    "bastionConfigSection": "Aktuelle Sprung-/Bastion-Host-Konfiguration",
+    "jumpConfigSection": "Sprunghost-Konfiguration (ProxyJump zum Ziel)",
+    "keyFromFile": "Schlüsseldatei-Anhang",
+    "keyFromPaste": "Schlüsseltext einfügen"
   },
   "terminal": {
     "title": "Terminal",
@@ -2138,7 +2153,8 @@
       "testFailed": "Connection test failed: {error}",
       "saveSuccess": "Connection config saved",
       "isBastion": "Bastion-Host (Überwachung über aktuelles Terminal)"
-    }
+    },
+    "jumpForwardDisabled": "Der Sprunghost hat Portweiterleitung deaktiviert (ProxyJump nicht verfügbar). Wechseln Sie in den Modus „Dieser Host ist ein Sprung-/Bastion-Host“."
   },
   "pdf": {
     "document": "PDF-Dokument",

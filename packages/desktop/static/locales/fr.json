@@ -1926,7 +1926,22 @@
     "kdbxeClickRequireVaultDesc": "Veuillez créer ou ouvrir et déverrouiller un coffre-fort (.kdbx) avant d’importer ce fichier KDBXE.",
     "kdbxeFileDeletedTitle": "Fichier supprimé",
     "kdbxeFileDeletedDesc": "Ce fichier de clés KDBXE a été supprimé ou n'existe plus et ne peut pas être importé.",
-    "isBastion": "Hôte bastion (surveillance via le terminal actuel)"
+    "isBastion": "Hôte bastion (surveillance via le terminal actuel)",
+    "noKeyAttachment": "Aucune pièce jointe de clé privée",
+    "chooseSshKey": "Choisir un fichier de clé",
+    "jumpHostSection": "Hôte rebond / bastion",
+    "sshLegacyKeyHint": "L’ancien champ de clé sera converti en pièce jointe à l’enregistrement",
+    "bastionAutoHint": "Un hôte rebond configuré active automatiquement le mode surveillance bastion",
+    "readyTimeout": "Délai de connexion (ms)",
+    "jumpTotpSecret": "Secret TOTP / 2FA de l’hôte rebond",
+    "targetConfigSection": "Configuration de l’hôte cible",
+    "isJumpHost": "Cet hôte est un hôte rebond/bastion",
+    "useJumpHost": "Se connecter via un hôte rebond (ProxyJump)",
+    "jumpConfigHint": "La désactivation efface les paramètres de rebond à l’enregistrement ; les valeurs restent avant enregistrement",
+    "bastionConfigSection": "Configuration actuelle de l’hôte rebond/bastion",
+    "jumpConfigSection": "Configuration de l’hôte rebond (ProxyJump vers la cible)",
+    "keyFromFile": "Pièce jointe fichier de clé",
+    "keyFromPaste": "Coller le texte de la clé"
   },
   "terminal": {
     "title": "Terminal",
@@ -2137,7 +2152,8 @@
       "testFailed": "Connection test failed: {error}",
       "saveSuccess": "Connection config saved",
       "isBastion": "Hôte bastion (surveillance via le terminal actuel)"
-    }
+    },
+    "jumpForwardDisabled": "La redirection de port est désactivée sur l’hôte rebond (ProxyJump indisponible). Passez au mode « Cet hôte est un hôte rebond/bastion »."
   },
   "pdf": {
     "document": "Document PDF",

@@ -1926,7 +1926,22 @@
     "kdbxeClickRequireVaultDesc": "Bu KDBXE dosyasını içe aktarmak için lütfen önce bir anahtar kasası (.kdbx) oluşturun veya açıp kilidini açın.",
     "kdbxeFileDeletedTitle": "Dosya Silindi",
     "kdbxeFileDeletedDesc": "Bu KDBXE anahtar dosyası silinmiş veya artık mevcut değil, içe aktarılamıyor.",
-    "isBastion": "Bastion sunucusu (geçerli terminal üzerinden izleme)"
+    "isBastion": "Bastion sunucusu (geçerli terminal üzerinden izleme)",
+    "noKeyAttachment": "Özel anahtar eki yok",
+    "chooseSshKey": "Anahtar dosyası seç",
+    "jumpHostSection": "Atlama / bastion sunucusu",
+    "sshLegacyKeyHint": "Eski anahtar alanı kaydederken eke dönüştürülecek",
+    "bastionAutoHint": "Atlama sunucusu yapılandırıldığında bastion izleme modu otomatik açılır",
+    "readyTimeout": "Bağlantı zaman aşımı (ms)",
+    "jumpTotpSecret": "Atlama sunucusu TOTP / 2FA gizli anahtarı",
+    "targetConfigSection": "Hedef sunucu yapılandırması",
+    "isJumpHost": "Bu sunucu bir atlama/bastion sunucusu",
+    "useJumpHost": "Atlama sunucusu üzerinden bağlan (ProxyJump)",
+    "jumpConfigHint": "İşareti kaldırmak kaydederken atlama ayarlarını temizler; yanlış tıklamaya karşı kaydetmeden önce korunur",
+    "bastionConfigSection": "Geçerli atlama/bastion sunucusu yapılandırması",
+    "jumpConfigSection": "Atlama sunucusu yapılandırması (hedefe ProxyJump)",
+    "keyFromFile": "Anahtar dosyası eki",
+    "keyFromPaste": "Anahtar metnini yapıştır"
   },
   "terminal": {
     "title": "Terminal",
@@ -2137,7 +2152,8 @@
       "testFailed": "Connection test failed: {error}",
       "saveSuccess": "Connection config saved",
       "isBastion": "Bastion sunucusu (geçerli terminal üzerinden izleme)"
-    }
+    },
+    "jumpForwardDisabled": "Atlama sunucusunda port yönlendirme devre dışı (ProxyJump kullanılamaz). \"Bu sunucu bir atlama/bastion sunucusu\" moduna geçin."
   },
   "pdf": {
     "document": "PDF Belgesi",
