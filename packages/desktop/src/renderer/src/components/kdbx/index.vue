@@ -863,18 +863,29 @@ const viewSshDetails = computed<{ target: ViewConnectionDetail[]; jump: ViewConn
       : value === 'interactive'
         ? t('terminal.dialog.authInteractive')
         : t('terminal.dialog.authPassword')
-  const findAttachmentName = (fieldKeys: string[], exclude = ''): string => {
+  const findAttachmentName = (fieldKeys: string[], exclude = '', preferJump = false): string => {
     const explicit = getFieldValue(fieldKeys)
     if (explicit && attachments.some(item => item.name === explicit)) return explicit
-    return attachments.find(item => item.name !== exclude && /^(?:id_(?:rsa|dsa|ecdsa|ed25519)|.*\.(?:pem|key|ppk)|.*private.*key.*)$/i.test(item.name))?.name || ''
+    const matches = attachments.filter(item => item.name !== exclude && /^(?:id_(?:rsa|dsa|ecdsa|ed25519)|.*\.(?:pem|key|ppk)|.*private.*key.*)$/i.test(item.name))
+    if (preferJump) {
+      return (matches.find(item => /^jump[_-]/i.test(item.name)) || matches[0])?.name || ''
+    }
+    return matches.find(item => !/^jump[_-]/i.test(item.name))?.name || ''
   }
+  const hasHostSource = Boolean(
+    getFieldValue([entryType === 'Telnet' ? 'telnet_host' : 'ssh_host']) ||
+    getFieldValue(['host']) ||
+    (entry.url || '').trim() ||
+    getFieldValue(['jumphost', 'jump_host'])
+  )
   const target: ViewConnectionDetail[] = [
-    { key: 'ssh-view-host', label: t('terminal.dialog.host'), value: config.host || '-' },
+    { key: 'ssh-view-host', label: t('terminal.dialog.host'), value: hasHostSource ? (config.host || '-') : '-' },
     { key: 'ssh-view-port', label: t('terminal.dialog.port'), value: String(config.port || '') },
     { key: 'ssh-view-username', label: t('kdbx.username'), value: config.username || '-' }
   ]
+  const explicitJumpKeyName = getFieldValue(['jump_private_key_attachment'])
+  const targetKeyName = entryType === 'SSH' ? findAttachmentName(['private_key_attachment'], explicitJumpKeyName) : ''
   if (entryType === 'SSH') {
-    const targetKeyName = findAttachmentName(['private_key_attachment'])
     const hasInlineKey = Boolean(getFieldValue(['privatekey', 'ssh_key', 'private_key']) && !targetKeyName)
     target.push(
       { key: 'ssh-view-auth', label: t('terminal.dialog.authType'), value: authLabel(config.authType) },
@@ -889,7 +900,7 @@ const viewSshDetails = computed<{ target: ViewConnectionDetail[]; jump: ViewConn
   }
   const jump: ViewConnectionDetail[] = []
   if (entryType === 'SSH' && config.jumpHost) {
-    const jumpKeyName = findAttachmentName(['jump_private_key_attachment'], findAttachmentName(['private_key_attachment']))
+    const jumpKeyName = findAttachmentName(['jump_private_key_attachment'], targetKeyName, true)
     const hasInlineJumpKey = Boolean(getFieldValue(['jump_privatekey', 'jump_key']) && !jumpKeyName)
     jump.push(
       { key: 'jump-view-host', label: t('terminal.dialog.jumpHost'), value: config.jumpHost || '-' },
@@ -1325,9 +1336,16 @@ const readSshKeyAttachmentText = async(
 ): Promise<string> => {
   if (!filePath.value || !entryId) return ''
   const field = fields.find(item => item.key.toLowerCase() === attachmentFieldKey)
+  const isTargetKey = attachmentFieldKey === 'private_key_attachment'
+  const jumpAttachmentField = fields.find(item => item.key.toLowerCase() === 'jump_private_key_attachment')?.value || ''
+  const targetAttachmentField = fields.find(item => item.key.toLowerCase() === 'private_key_attachment')?.value || ''
   let attachmentName = field?.value || ''
-  if (!attachmentName && attachmentFieldKey === 'private_key_attachment') {
-    attachmentName = attachments.find(item => /^(?:id_(?:rsa|dsa|ecdsa|ed25519)|.*\.(?:pem|key|ppk)|.*private.*key.*)$/i.test(item.name))?.name || ''
+  if (!attachmentName) {
+    const matches = attachments.filter(item => /^(?:id_(?:rsa|dsa|ecdsa|ed25519)|.*\.(?:pem|key|ppk)|.*private.*key.*)$/i.test(item.name))
+    const fallback = isTargetKey
+      ? matches.find(item => item.name !== jumpAttachmentField && !/^jump[_-]/i.test(item.name))?.name || ''
+      : matches.find(item => item.name !== targetAttachmentField && /^jump[_-]/i.test(item.name))?.name || ''
+    attachmentName = fallback
   }
   if (!attachmentName) return ''
   try {
