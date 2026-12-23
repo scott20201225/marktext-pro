@@ -83,6 +83,10 @@
           </el-form-item>
         </template>
 
+        <el-form-item>
+          <el-checkbox v-model="form.isBastion">{{ t('terminal.dialog.isBastion') }}</el-checkbox>
+        </el-form-item>
+
         <!-- Advanced SSH Options Toggle -->
         <el-collapse class="advanced-collapse">
           <el-collapse-item :title="t('terminal.dialog.advanced')">
@@ -326,19 +330,16 @@ function buildConfig(): ITerminalConnectionConfig {
     config.id = `conn_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`
   }
   const jumpHost = (config.jumpHost || '').trim()
-  if (config.type === 'ssh' && jumpHost) {
-    if (!(config.host || '').trim()) {
-      // No target host: treat the configured jump host as the bastion endpoint.
-      config.host = jumpHost
-      config.port = config.jumpPort || 22
-      if (config.jumpUsername) config.username = config.jumpUsername
-      if (config.jumpPassword) config.password = config.jumpPassword
-      config.jumpHost = ''
-      config.isBastion = true
-    } else {
-      // A configured jump host always implies bastion monitoring mode.
-      config.isBastion = true
-    }
+  if (config.type === 'ssh' && !(config.host || '').trim() && jumpHost) {
+    // No target host: treat the configured jump host as the bastion endpoint.
+    config.host = jumpHost
+    config.port = config.jumpPort || 22
+    if (config.jumpUsername) config.username = config.jumpUsername
+    if (config.jumpPassword) config.password = config.jumpPassword
+    config.jumpHost = ''
+    config.isBastion = true
+  } else if (config.type === 'ssh') {
+    config.isBastion = Boolean(form.isBastion)
   } else {
     config.isBastion = false
   }

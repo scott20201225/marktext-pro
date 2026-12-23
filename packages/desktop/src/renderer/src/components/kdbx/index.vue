@@ -197,6 +197,36 @@
               </div>
             </div>
           </section>
+          <section v-if="viewSshDetails.target.length" class="kdbx-section">
+            <div class="kdbx-section-title"><strong>{{ t('kdbx.targetConfigSection') }}</strong></div>
+            <dl class="kdbx-entry-view kdbx-custom-field-view">
+              <template v-for="field in viewSshDetails.target" :key="field.key">
+                <dt>{{ field.label }}</dt>
+                <dd class="kdbx-custom-field-val">
+                  <span class="kdbx-custom-field-text">{{ (isCustomFieldRevealed(field.key) || !field.secret) ? (field.value || '-') : (field.value ? '••••••••' : '-') }}</span>
+                  <div v-if="!draft.isRecycleBin" class="kdbx-custom-field-actions">
+                    <el-tooltip v-if="field.secret && field.value" :content="isCustomFieldRevealed(field.key) ? t('kdbx.hidePassword') : t('kdbx.showPassword')" :show-after="350"><button :title="isCustomFieldRevealed(field.key) ? t('kdbx.hidePassword') : t('kdbx.showPassword')" type="button" @click="toggleCustomFieldReveal(field.key)"><el-icon><Hide v-if="isCustomFieldRevealed(field.key)" /><View v-else /></el-icon></button></el-tooltip>
+                    <el-tooltip v-if="field.value && field.value !== '-'" :content="t('kdbx.copy')" :show-after="350"><button :title="t('kdbx.copy')" type="button" @click="copyText(field.value)"><el-icon><DocumentCopy /></el-icon></button></el-tooltip>
+                  </div>
+                </dd>
+              </template>
+            </dl>
+          </section>
+          <section v-if="viewSshDetails.jump.length" class="kdbx-section">
+            <div class="kdbx-section-title"><strong>{{ t('kdbx.jumpConfigSection') }}</strong></div>
+            <dl class="kdbx-entry-view kdbx-custom-field-view">
+              <template v-for="field in viewSshDetails.jump" :key="field.key">
+                <dt>{{ field.label }}</dt>
+                <dd class="kdbx-custom-field-val">
+                  <span class="kdbx-custom-field-text">{{ (isCustomFieldRevealed(field.key) || !field.secret) ? (field.value || '-') : (field.value ? '••••••••' : '-') }}</span>
+                  <div v-if="!draft.isRecycleBin" class="kdbx-custom-field-actions">
+                    <el-tooltip v-if="field.secret && field.value" :content="isCustomFieldRevealed(field.key) ? t('kdbx.hidePassword') : t('kdbx.showPassword')" :show-after="350"><button :title="isCustomFieldRevealed(field.key) ? t('kdbx.hidePassword') : t('kdbx.showPassword')" type="button" @click="toggleCustomFieldReveal(field.key)"><el-icon><Hide v-if="isCustomFieldRevealed(field.key)" /><View v-else /></el-icon></button></el-tooltip>
+                    <el-tooltip v-if="field.value && field.value !== '-'" :content="t('kdbx.copy')" :show-after="350"><button :title="t('kdbx.copy')" type="button" @click="copyText(field.value)"><el-icon><DocumentCopy /></el-icon></button></el-tooltip>
+                  </div>
+                </dd>
+              </template>
+            </dl>
+          </section>
           <section v-if="viewCustomFields.length" class="kdbx-section"><div class="kdbx-section-title"><strong>{{ t('kdbx.customFields') }}</strong></div><dl class="kdbx-entry-view kdbx-custom-field-view"><template v-for="field in viewCustomFields" :key="field.key"><dt>{{ field.key }}</dt><dd class="kdbx-custom-field-val"><span class="kdbx-custom-field-text">{{ (isCustomFieldRevealed(field.key) || !field.protected) ? (field.value || '-') : (field.value ? '••••••••' : '-') }}</span><div v-if="!draft.isRecycleBin" class="kdbx-custom-field-actions"><el-tooltip v-if="field.protected && field.value" :content="isCustomFieldRevealed(field.key) ? t('kdbx.hidePassword') : t('kdbx.showPassword')" :show-after="350"><button :title="isCustomFieldRevealed(field.key) ? t('kdbx.hidePassword') : t('kdbx.showPassword')" type="button" @click="toggleCustomFieldReveal(field.key)"><el-icon><Hide v-if="isCustomFieldRevealed(field.key)" /><View v-else /></el-icon></button></el-tooltip><el-tooltip v-if="field.value" :content="t('kdbx.copy')" :show-after="350"><button :title="t('kdbx.copy')" type="button" @click="copyText(field.value)"><el-icon><DocumentCopy /></el-icon></button></el-tooltip></div></dd></template></dl></section>
           <section class="kdbx-section"><div class="kdbx-section-title"><strong>{{ t('kdbx.attachments') }}</strong></div><div v-if="viewAttachments.length === 0" class="kdbx-section-empty">{{ t('kdbx.noAttachments') }}</div><div v-for="attachment in viewAttachments" :key="attachment.id" class="kdbx-attachment"><div><el-icon><Document /></el-icon><span>{{ attachment.name }}</span><em>{{ formatSize(attachment.size) }}</em></div><template v-if="!draft.isRecycleBin"><el-tooltip v-if="isPreviewable(attachment)" :content="t('kdbx.previewAttachment')" :show-after="350"><button :title="t('kdbx.previewAttachment')" type="button" @click="previewAttachment(attachment)"><el-icon><View /></el-icon></button></el-tooltip><el-tooltip :content="t('kdbx.downloadAttachment')" :show-after="350"><button :title="t('kdbx.downloadAttachment')" type="button" @click="downloadAttachment(attachment)"><el-icon><Download /></el-icon></button></el-tooltip></template></div></section>
           <section v-if="draft.historyCount" class="kdbx-section kdbx-history"><div class="kdbx-section-title"><strong>{{ t('kdbx.history') }} ({{ draft.historyCount }})</strong></div><div v-for="item in draft.history" :key="item.index" class="kdbx-history-row"><div><strong>{{ item.title || t('kdbx.untitled') }}</strong><span>{{ item.updatedAt ? new Date(item.updatedAt).toLocaleString() : '' }}</span></div><button type="button" @click="viewHistory(item.index)">{{ t('kdbx.viewHistory') }}</button><button type="button" @click="restoreHistory(item.index)">{{ t('kdbx.restoreHistory') }}</button><button class="kdbx-history-delete" :title="t('kdbx.deleteHistory')" type="button" @click="deleteHistory(item.index)"><el-icon><Delete /></el-icon></button></div></section>
@@ -250,9 +280,9 @@
                 </div>
                 <input ref="sshKeyInput" class="kdbx-file-input" type="file" @change="addSshKeyAttachment" />
               </div>
-              <label>{{ t('terminal.dialog.passphrase') }}<el-input v-model="editSshPassphrase" type="password" show-password :placeholder="t('terminal.dialog.passphrasePlaceholder')" /></label>
             </template>
             <label v-else>{{ t('terminal.dialog.privateKey') }}<el-input v-model="editSshLegacyPrivateKey" type="textarea" :rows="5" :placeholder="t('terminal.dialog.privateKeyPlaceholder')" /></label>
+            <label>{{ t('terminal.dialog.passphrase') }}<el-input v-model="editSshPassphrase" type="password" show-password :placeholder="t('terminal.dialog.passphrasePlaceholder')" /></label>
           </template>
           <div class="kdbx-totp-input-group">
             <label class="kdbx-totp-label">{{ t('kdbx.totpSecret') }}
@@ -309,9 +339,9 @@
                   </div>
                   <input ref="jumpSshKeyInput" class="kdbx-file-input" type="file" @change="addSshJumpKeyAttachment" />
                 </div>
-                <label>{{ t('terminal.dialog.passphrase') }}<el-input v-model="editSshJumpPassphrase" type="password" show-password :placeholder="t('terminal.dialog.passphrasePlaceholder')" /></label>
               </template>
               <label v-else>{{ t('terminal.dialog.privateKey') }}<el-input v-model="editSshJumpPrivateKeyText" type="textarea" :rows="5" :placeholder="t('terminal.dialog.privateKeyPlaceholder')" /></label>
+              <label>{{ t('terminal.dialog.passphrase') }}<el-input v-model="editSshJumpPassphrase" type="password" show-password :placeholder="t('terminal.dialog.passphrasePlaceholder')" /></label>
             </template>
             <div class="kdbx-totp-input-group">
               <label class="kdbx-totp-label">{{ t('kdbx.jumpTotpSecret') }}
@@ -551,7 +581,7 @@ interface ViewTotpItem {
 
 const standardFieldKeys = ['Title', 'UserName', 'URL', 'Notes', 'Password']
 const BASTION_FIELD_KEYS = ['is_bastion', 'isbastion', 'bastion', 'is_bastion_host', 'bastion_host']
-const SSH_MANAGED_FIELD_KEYS = ['ssh_host', 'ssh_port', 'auth_type', 'authtype', 'private_key_attachment', 'privatekey', 'ssh_key', 'private_key', 'passphrase', 'use_jump_host', 'usejump', 'jumphost', 'jump_host', 'jumpport', 'jump_port', 'jumpuser', 'jump_user', 'jumppass', 'jump_pass', 'jump_auth_type', 'jump_private_key_attachment', 'jump_passphrase', 'jump_totp_secret', 'keepalive', 'keepalive_interval', 'ready_timeout', 'readytimeout']
+const SSH_MANAGED_FIELD_KEYS = ['ssh_host', 'ssh_port', 'port', 'auth_type', 'authtype', 'private_key_attachment', 'privatekey', 'ssh_key', 'private_key', 'passphrase', 'use_jump_host', 'usejump', 'jumphost', 'jump_host', 'jumpport', 'jump_port', 'jumpuser', 'jump_user', 'jumppass', 'jump_pass', 'jump_auth_type', 'jumpauthtype', 'jump_private_key_attachment', 'jump_privatekey', 'jump_key', 'jump_passphrase', 'jump_totp_secret', 'keepalive', 'keepalive_interval', 'ready_timeout', 'readytimeout']
 const TELNET_MANAGED_FIELD_KEYS = ['telnet_host', 'telnet_port']
 const parseBastionFlag = (value: string): boolean => /^(1|true|yes|on|y|是)$/i.test((value || '').trim())
 const getBastionFlagFromFields = (fields: Array<{ key: string; value: string }>): boolean => {
@@ -810,6 +840,70 @@ const viewCustomFields = computed(() => {
     return true
   })
 })
+interface ViewConnectionDetail {
+  key: string
+  label: string
+  value: string
+  secret?: boolean
+}
+const viewSshDetails = computed<{ target: ViewConnectionDetail[]; jump: ViewConnectionDetail[] }>(() => {
+  const empty = { target: [] as ViewConnectionDetail[], jump: [] as ViewConnectionDetail[] }
+  if (!draft.value) return empty
+  const entryType = getEntryUrlType(draft.value)
+  if (entryType !== 'SSH' && entryType !== 'Telnet') return empty
+  const entry = draft.value
+  const fields = entry.fields || []
+  const attachments = entry.attachments || []
+  const getFieldValue = (keys: string[]): string =>
+    fields.find(field => keys.includes(field.key.toLowerCase()))?.value || ''
+  const config = parseEntryToTerminalConfig(entry)
+  const authLabel = (value?: string): string =>
+    value === 'privateKey'
+      ? t('terminal.dialog.authPrivateKey')
+      : value === 'interactive'
+        ? t('terminal.dialog.authInteractive')
+        : t('terminal.dialog.authPassword')
+  const findAttachmentName = (fieldKeys: string[], exclude = ''): string => {
+    const explicit = getFieldValue(fieldKeys)
+    if (explicit && attachments.some(item => item.name === explicit)) return explicit
+    return attachments.find(item => item.name !== exclude && /^(?:id_(?:rsa|dsa|ecdsa|ed25519)|.*\.(?:pem|key|ppk)|.*private.*key.*)$/i.test(item.name))?.name || ''
+  }
+  const target: ViewConnectionDetail[] = [
+    { key: 'ssh-view-host', label: t('terminal.dialog.host'), value: config.host || '-' },
+    { key: 'ssh-view-port', label: t('terminal.dialog.port'), value: String(config.port || '') },
+    { key: 'ssh-view-username', label: t('kdbx.username'), value: config.username || '-' }
+  ]
+  if (entryType === 'SSH') {
+    const targetKeyName = findAttachmentName(['private_key_attachment'])
+    const hasInlineKey = Boolean(getFieldValue(['privatekey', 'ssh_key', 'private_key']) && !targetKeyName)
+    target.push(
+      { key: 'ssh-view-auth', label: t('terminal.dialog.authType'), value: authLabel(config.authType) },
+      { key: 'ssh-view-key', label: t('terminal.dialog.privateKey'), value: targetKeyName || (hasInlineKey ? t('kdbx.keyFromPaste') : '-') },
+      { key: 'ssh-view-passphrase', label: t('terminal.dialog.passphrase'), value: config.passphrase || '', secret: true },
+      { key: 'ssh-view-bastion', label: t('kdbx.isJumpHost'), value: config.isBastion ? t('common.yes') : t('common.no') }
+    )
+    const useJumpField = getFieldValue(['use_jump_host', 'usejump'])
+    if (config.jumpHost || useJumpField) {
+      target.push({ key: 'ssh-view-use-jump', label: t('kdbx.useJumpHost'), value: config.jumpHost ? t('common.yes') : t('common.no') })
+    }
+  }
+  const jump: ViewConnectionDetail[] = []
+  if (entryType === 'SSH' && config.jumpHost) {
+    const jumpKeyName = findAttachmentName(['jump_private_key_attachment'], findAttachmentName(['private_key_attachment']))
+    const hasInlineJumpKey = Boolean(getFieldValue(['jump_privatekey', 'jump_key']) && !jumpKeyName)
+    jump.push(
+      { key: 'jump-view-host', label: t('terminal.dialog.jumpHost'), value: config.jumpHost || '-' },
+      { key: 'jump-view-port', label: t('terminal.dialog.jumpPort'), value: String(config.jumpPort || 22) },
+      { key: 'jump-view-username', label: t('terminal.dialog.jumpUsername'), value: config.jumpUsername || '-' },
+      { key: 'jump-view-auth', label: t('terminal.dialog.authType'), value: authLabel(config.jumpAuthType) },
+      { key: 'jump-view-password', label: t('terminal.dialog.jumpPassword'), value: config.jumpPassword || '', secret: true },
+      { key: 'jump-view-key', label: t('terminal.dialog.privateKey'), value: jumpKeyName || (hasInlineJumpKey ? t('kdbx.keyFromPaste') : '-') },
+      { key: 'jump-view-passphrase', label: t('terminal.dialog.passphrase'), value: config.jumpPassphrase || '', secret: true },
+      { key: 'jump-view-totp', label: t('kdbx.jumpTotpSecret'), value: config.jumpTotpSecret || '', secret: true }
+    )
+  }
+  return { target, jump }
+})
 const viewAttachments = computed<AttachmentDraft[]>(() => (draft.value?.attachments || []).map(attachment => ({ ...attachment, id: `view-${attachment.name}`, removed: false })))
 const currentPasswordInvalid = computed(() => (resetAttempted.value && !resetCurrentPassword.value) || currentPasswordIncorrect.value)
 const newPasswordInvalid = computed(() => (resetNewPassword.value.length > 0 && !isKdbxPasswordValid(resetNewPassword.value)) || (resetAttempted.value && !isKdbxPasswordValid(resetNewPassword.value)))
@@ -859,15 +953,6 @@ const loadCustomFields = (detail: KdbxEntryDetail): void => {
     editSshKeyAttachmentName.value = findValue(['private_key_attachment']) || ''
   }
   editSshPassphrase.value = findValue(['passphrase'])
-  const authRaw = findValue(['auth_type', 'authtype']).trim().toLowerCase()
-  editSshAuthType.value =
-    authRaw === 'privatekey' || authRaw === 'private_key'
-      ? 'privateKey'
-      : authRaw === 'interactive'
-        ? 'interactive'
-        : editSshLegacyPrivateKey.value || editSshKeyAttachmentName.value
-          ? 'privateKey'
-          : 'password'
   editSshJumpHost.value = findValue(['jumphost', 'jump_host'])
   const useJumpRaw = findValue(['use_jump_host', 'usejump']).trim().toLowerCase()
   editUseJumpHost.value = useJumpRaw ? parseBastionFlag(useJumpRaw) : Boolean(editSshJumpHost.value)
@@ -884,23 +969,72 @@ const loadCustomFields = (detail: KdbxEntryDetail): void => {
       ? 'privateKey'
       : jumpAuthRaw === 'interactive'
         ? 'interactive'
-        : editSshJumpKeyAttachmentName.value
+        : editSshJumpKeyAttachmentName.value || editSshJumpPrivateKeyText.value
           ? 'privateKey'
           : 'password'
+  if (editEntryType.value === 'SSH') {
+    const hasAttachment = (name: string): boolean => detail.attachments.some(attachment => attachment.name === name)
+    // Validate explicitly stored attachment names first; if an old field points to a
+    // missing attachment, fall back to auto-detection instead of hiding a valid key.
+    if (editSshJumpKeyAttachmentName.value && !hasAttachment(editSshJumpKeyAttachmentName.value)) {
+      editSshJumpKeyAttachmentName.value = ''
+    }
+    if (editSshKeyAttachmentName.value && !hasAttachment(editSshKeyAttachmentName.value)) {
+      editSshKeyAttachmentName.value = ''
+    }
+    if (!editSshKeyAttachmentName.value) {
+      const keyAttachment = detail.attachments.find(attachment => /^(?:id_(?:rsa|dsa|ecdsa|ed25519)|.*\.(?:pem|key|ppk)|.*private.*key.*)$/i.test(attachment.name))
+      if (keyAttachment && keyAttachment.name !== editSshJumpKeyAttachmentName.value) editSshKeyAttachmentName.value = keyAttachment.name
+    }
+  }
+  // Legacy entries stored the bastion/jump endpoint in jumpHost only (no target host).
+  // Migrate them on load into the dedicated "current endpoint is bastion" shape.
+  if (editEntryType.value === 'SSH' && !editSshHost.value && editSshJumpHost.value) {
+    editSshHost.value = editSshJumpHost.value
+    editSshPort.value = editSshJumpPort.value || 22
+    if (editSshJumpUsername.value && !editDraft.value?.username) {
+      if (editDraft.value) editDraft.value.username = editSshJumpUsername.value
+      else detail.username = editSshJumpUsername.value
+    }
+    if (editSshJumpPassword.value && !passwordField.value) passwordField.value = editSshJumpPassword.value
+    if (editSshJumpAuthType.value === 'privateKey') {
+      if (editSshJumpKeyAttachmentName.value) editSshKeyAttachmentName.value = editSshJumpKeyAttachmentName.value
+      if (editSshJumpPrivateKeyText.value) editSshLegacyPrivateKey.value = editSshJumpPrivateKeyText.value
+      if (editSshJumpPassphrase.value) editSshPassphrase.value = editSshJumpPassphrase.value
+    }
+    if (editSshJumpTotpSecret.value && !totpField.value) totpField.value = editSshJumpTotpSecret.value
+    editSshAuthType.value =
+      editSshJumpAuthType.value === 'privateKey'
+        ? 'privateKey'
+        : editSshJumpAuthType.value === 'interactive'
+          ? 'interactive'
+          : editSshKeyAttachmentName.value || editSshLegacyPrivateKey.value
+            ? 'privateKey'
+            : 'password'
+    editIsBastion.value = true
+    editUseJumpHost.value = false
+    editSshJumpHost.value = ''
+    editSshJumpPort.value = 22
+    editSshJumpUsername.value = ''
+    editSshJumpPassword.value = ''
+    editSshJumpKeyAttachmentName.value = ''
+    editSshJumpPrivateKeyText.value = ''
+    editSshJumpPassphrase.value = ''
+    editSshJumpTotpSecret.value = ''
+    editSshJumpAuthType.value = 'password'
+  } else {
+    const authRaw = findValue(['auth_type', 'authtype']).trim().toLowerCase()
+    editSshAuthType.value =
+      authRaw === 'privatekey' || authRaw === 'private_key'
+        ? 'privateKey'
+        : authRaw === 'interactive'
+          ? 'interactive'
+          : editSshLegacyPrivateKey.value || editSshKeyAttachmentName.value
+            ? 'privateKey'
+            : 'password'
+  }
   editSshKeepalive.value = Number(findValue(['keepalive', 'keepalive_interval'])) || 0
   editSshReadyTimeout.value = Number(findValue(['ready_timeout', 'readytimeout'])) || 20000
-  if (editEntryType.value === 'SSH' && !editSshKeyAttachmentName.value) {
-    const keyAttachment = detail.attachments.find(attachment => /^(?:id_(?:rsa|dsa|ecdsa|ed25519)|.*\.(?:pem|key|ppk)|.*private.*key.*)$/i.test(attachment.name))
-    if (keyAttachment && keyAttachment.name !== editSshJumpKeyAttachmentName.value) editSshKeyAttachmentName.value = keyAttachment.name
-  }
-  if (editEntryType.value === 'SSH' && editSshJumpKeyAttachmentName.value) {
-    const exists = detail.attachments.some(attachment => attachment.name === editSshJumpKeyAttachmentName.value)
-    if (!exists) editSshJumpKeyAttachmentName.value = ''
-  }
-  if (editEntryType.value === 'SSH' && editSshKeyAttachmentName.value) {
-    const exists = detail.attachments.some(attachment => attachment.name === editSshKeyAttachmentName.value)
-    if (!exists) editSshKeyAttachmentName.value = ''
-  }
   editSshKeySource.value = editSshKeyAttachmentName.value ? 'file' : editSshLegacyPrivateKey.value ? 'paste' : 'file'
   editSshJumpKeySource.value = editSshJumpKeyAttachmentName.value ? 'file' : editSshJumpPrivateKeyText.value ? 'paste' : 'file'
   customFields.value = detail.fields
@@ -1376,7 +1510,7 @@ const toInput = (): KdbxEntryInput => {
     if (keyAttachmentName) {
       filteredFields.push({ key: 'private_key_attachment', value: keyAttachmentName, protected: false })
     }
-    if (editSshKeySource.value === 'file' && editSshPassphrase.value) {
+    if (editSshPassphrase.value) {
       filteredFields.push({ key: 'passphrase', value: editSshPassphrase.value, protected: true })
     }
     if (editUseJumpHost.value && jumpHost) {
@@ -1402,7 +1536,7 @@ const toInput = (): KdbxEntryInput => {
       if (jumpKeyAttachmentName) {
         filteredFields.push({ key: 'jump_private_key_attachment', value: jumpKeyAttachmentName, protected: false })
       }
-      if (editSshJumpKeySource.value === 'file' && editSshJumpPassphrase.value) {
+      if (editSshJumpPassphrase.value) {
         filteredFields.push({ key: 'jump_passphrase', value: editSshJumpPassphrase.value, protected: true })
       }
       if (editSshJumpTotpSecret.value) {

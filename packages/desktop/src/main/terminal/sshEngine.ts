@@ -296,7 +296,7 @@ export class SshEngineSession {
         console.log(`[Terminal/SSH] Successfully connected to ${this.config.host}:${this.config.port || 22}`)
         this.status = 'connected'
         this.onStatusCallback(this.getSessionInfo())
-        if (this.config.isBastion) {
+        if (this.config.isBastion && !this.config.jumpHost) {
           void this.loadBastionIdentity()
         }
 
@@ -387,7 +387,7 @@ export class SshEngineSession {
       const target = `${this.config.username ? `${this.config.username}@` : ''}${this.config.host}:${this.config.port || 22}`
       const jumpHost = (this.config.jumpHost || '').trim()
       const jumpPortForDisplay = Number(this.config.jumpPort) || 22
-            this.onDataCallback(`\x1b[90m${t('terminal.connecting', { target })}${jumpHost ? ` (via ${jumpHost}:${jumpPortForDisplay})` : ''}\x1b[0m\r\n`)
+      this.onDataCallback(`\x1b[90m${t('terminal.connecting', { target })}${jumpHost ? ` (via ${jumpHost}:${jumpPortForDisplay})` : ''}\x1b[0m\r\n`)
 
       const handleConnectionError = (err: any): void => {
         console.error(`[Terminal/SSH] Connection error on ${this.config.host}:`, err)
@@ -476,7 +476,7 @@ export class SshEngineSession {
       }, timeoutMs)
 
       const jumpUsername = (this.config.jumpUsername || this.config.username || 'root').trim()
-      const jumpPassword = this.config.jumpPassword || this.config.password || ''
+      const jumpPassword = this.config.jumpPassword || ''
       const jumpAuthType =
         this.config.jumpAuthType ||
         (this.config.jumpPrivateKey ? 'privateKey' : 'password')
@@ -674,9 +674,9 @@ export class SshEngineSession {
 
   private annotateBastionStats(stats: IHardwareStats): IHardwareStats {
     if (!this.config.isBastion) return stats
+    const isProxyJump = Boolean((this.config.jumpHost || '').trim())
     const candidates = [
-      this.config.host,
-      this.config.jumpHost,
+      ...(isProxyJump ? [this.config.jumpHost] : [this.config.host, this.config.jumpHost]),
       this.bastionIdentity?.hostname,
       ...(this.bastionIdentity?.ips || [])
     ]
