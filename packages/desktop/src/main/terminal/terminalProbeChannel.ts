@@ -80,6 +80,8 @@ export class TerminalProbeChannel {
   private awaitingCommandOutput = false
   private discardingUntilPrompt = false
   private discardTimer: NodeJS.Timeout | null = null
+  private discardIdleTimer: NodeJS.Timeout | null = null
+  private discardEndMarker: string | null = null
   private disposed = false
   constructor(stream: IProbeWritable, options: ITerminalProbeChannelOptions) {
     this.stream = stream
@@ -93,8 +95,13 @@ export class TerminalProbeChannel {
 
     if (this.discardingUntilPrompt) {
       const last = this.getLastPlainLine()
-      if (last && this.isRecognizedShellPrompt(last)) {
+      if (
+        (this.discardEndMarker && text.includes(this.discardEndMarker)) ||
+        (last && this.isRecognizedShellPrompt(last))
+      ) {
         this.finishDiscardAndResume()
+      } else {
+        this.scheduleDiscardIdle()
       }
       return
     }
@@ -167,8 +174,8 @@ export class TerminalProbeChannel {
         this.pendingClearLine = false
         this.awaitingCommandOutput = false
         // Never leak the probe command/output into the user's terminal. Abort
-        // the slow remote command and swallow everything until the prompt returns.
-        this.beginDiscardUntilPrompt()
+        // the slow remote command and swallow everything until the shell settles.
+        this.beginDiscardUntilPrompt(capture.end)
         try {
           this.stream.write('\x03')
         } catch {
@@ -294,9 +301,14 @@ export class TerminalProbeChannel {
     this.disposed = true
     this.queuedInput = []
     this.discardingUntilPrompt = false
+    this.discardEndMarker = null
     if (this.discardTimer) {
       clearTimeout(this.discardTimer)
       this.discardTimer = null
+    }
+    if (this.discardIdleTimer) {
+      clearTimeout(this.discardIdleTimer)
+      this.discardIdleTimer = null
     }
     if (this.capture) {
       clearTimeout(this.capture.timer)
@@ -306,16 +318,31 @@ export class TerminalProbeChannel {
     }
   }
 
-  private beginDiscardUntilPrompt(): void {
+  private beginDiscardUntilPrompt(endMarker?: string): void {
     this.discardingUntilPrompt = true
+    this.discardEndMarker = endMarker || null
     if (this.discardTimer) clearTimeout(this.discardTimer)
+    if (this.discardIdleTimer) {
+      clearTimeout(this.discardIdleTimer)
+      this.discardIdleTimer = null
+    }
     // Safety fallback in case the remote shell never returns to a prompt.
     this.discardTimer = setTimeout(() => {
       this.discardTimer = null
       if (this.discardingUntilPrompt) {
         this.finishDiscardAndResume()
       }
-    }, 10000)
+    }, 1500)
+  }
+
+  private scheduleDiscardIdle(): void {
+    if (this.discardIdleTimer) clearTimeout(this.discardIdleTimer)
+    this.discardIdleTimer = setTimeout(() => {
+      this.discardIdleTimer = null
+      if (this.discardingUntilPrompt) {
+        this.finishDiscardAndResume()
+      }
+    }, 350)
   }
 
   private finishDiscardAndResume(): void {
@@ -323,6 +350,11 @@ export class TerminalProbeChannel {
       clearTimeout(this.discardTimer)
       this.discardTimer = null
     }
+    if (this.discardIdleTimer) {
+      clearTimeout(this.discardIdleTimer)
+      this.discardIdleTimer = null
+    }
+    this.discardEndMarker = null
     this.discardingUntilPrompt = false
     this.awaitingCommandOutput = false
     this.pendingClearLine = false

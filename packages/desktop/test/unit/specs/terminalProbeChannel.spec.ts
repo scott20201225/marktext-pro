@@ -127,6 +127,21 @@ describe('TerminalProbeChannel', () => {
     expect(stream.writes.slice(2)).toEqual(['ls\r'])
   })
 
+  it('recovers from timeout discard on non-standard prompts via idle fallback', async () => {
+    advanceIdle()
+    const promise = channel.runCommand('echo probe')
+    const pending = promise.catch((err) => err)
+    vi.advanceTimersByTime(5000)
+    await expect(pending).resolves.toMatchObject({ code: 'BUSY' })
+
+    channel.handleTerminalData('custom-prompt> ')
+    expect(forwarded.join('')).not.toContain('custom-prompt')
+    vi.advanceTimersByTime(400)
+    forwarded = []
+    channel.handleTerminalData('visible-output\r\n')
+    expect(forwarded.join('')).toContain('visible-output')
+  })
+
   it('drops ANSI-highlighted / wrapped probe echo before the begin marker', async () => {
     advanceIdle()
     const promise = channel.runCommand('echo hello')
