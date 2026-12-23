@@ -8,10 +8,13 @@ import type {
   ITerminalConnectionConfig,
   ITerminalSessionInfo,
   IHardwareStats,
+  HardwareStatsStatus,
+  HardwareProbeMode,
   ISftpItem,
   ISftpTransferProgress
 } from '../../shared/types/terminal'
 import { LinuxHardwareProbe } from './probeEngine'
+import { TerminalProbeChannel } from './terminalProbeChannel'
 import { ZModemSessionHandler } from './zmodemEngine'
 
 /**
@@ -131,10 +134,13 @@ export class SshEngineSession {
   public id: string
   public config: ITerminalConnectionConfig
   public client: Client
+  private jumpClient: Client | null = null
   public shellStream: ClientChannel | null = null
   public sftpClient: any = null
   private sftpPromise: Promise<any> | null = null
   public probe: LinuxHardwareProbe | null = null
+  private probeChannel: TerminalProbeChannel | null = null
+  private probeMode: HardwareProbeMode = 'default'
   public status: ITerminalSessionInfo['status'] = 'connecting'
   public has2fa = false
   public zmodemHandler: ZModemSessionHandler | null = null
@@ -145,6 +151,7 @@ export class SshEngineSession {
   private onDataCallback: (data: string) => void
   private onStatusCallback: (info: ITerminalSessionInfo) => void
   private onStatsCallback: (stats: IHardwareStats) => void
+  private onStatsStatusCallback: (status: HardwareStatsStatus) => void
   private on2faPromptCallback: (prompt: string, instruction?: string) => Promise<string>
   private onTransferProgressCallback: (progress: ISftpTransferProgress) => void
 
@@ -155,6 +162,7 @@ export class SshEngineSession {
       onData: (data: string) => void
       onStatus: (info: ITerminalSessionInfo) => void
       onStats: (stats: IHardwareStats) => void
+      onStatsStatus: (status: HardwareStatsStatus) => void
       on2faPrompt: (prompt: string, instruction?: string) => Promise<string>
       onTransferProgress: (progress: ISftpTransferProgress) => void
     }
@@ -165,6 +173,7 @@ export class SshEngineSession {
     this.onDataCallback = callbacks.onData
     this.onStatusCallback = callbacks.onStatus
     this.onStatsCallback = callbacks.onStats
+    this.onStatsStatusCallback = callbacks.onStatsStatus
     this.on2faPromptCallback = callbacks.on2faPrompt
     this.onTransferProgressCallback = callbacks.onTransferProgress
   }
@@ -174,6 +183,7 @@ export class SshEngineSession {
       this.currentCols = cols
       this.currentRows = rows
     }
+    this.cleanupJump()
     if (this.client) {
       try {
         this.client.removeAllListeners()
@@ -182,6 +192,10 @@ export class SshEngineSession {
         // ignore
       }
     }
+    this.probe?.stop()
+    this.probe = null
+    this.probeChannel?.dispose()
+    this.probeChannel = null
     triggerLocalNetworkPrompt()
     this.client = new Client()
     this.status = 'connecting'
@@ -297,9 +311,19 @@ export class SshEngineSession {
           if (stream.setWindow) {
             stream.setWindow(this.currentRows, this.currentCols, 0, 0)
           }
+          this.probeChannel?.dispose()
+          this.probeChannel = new TerminalProbeChannel(stream, {
+            onTerminalData: (text) => this.onDataCallback(text)
+          })
 
           this.zmodemHandler = new ZModemSessionHandler({
-            onTerminalData: (text) => this.onDataCallback(text),
+            onTerminalData: (text) => {
+              if (this.probeChannel) {
+                this.probeChannel.handleTerminalData(text)
+              } else {
+                this.onDataCallback(text)
+              }
+            },
             sendToSession: (data) => {
               if (this.shellStream && this.shellStream.writable) {
                 this.shellStream.write(data)
@@ -314,18 +338,36 @@ export class SshEngineSession {
             }
           })
 
+          let zmodemWasActive = false
           stream.on('data', (chunk: Buffer) => {
             if (this.zmodemHandler) {
               this.zmodemHandler.consume(chunk)
+              const zmodemActive = this.zmodemHandler.isSessionActive()
+              if (zmodemActive) {
+                this.probeChannel?.cancelActiveProbe()
+              } else if (zmodemWasActive) {
+                this.probeChannel?.resumeAfterTransfer()
+              }
+              zmodemWasActive = zmodemActive
             } else {
               const text = this.utf8Decoder.write(chunk)
-              if (text) this.onDataCallback(text)
+              if (text) {
+                if (this.probeChannel) {
+                  this.probeChannel.handleTerminalData(text)
+                } else {
+                  this.onDataCallback(text)
+                }
+              }
             }
           })
 
           stream.on('close', () => {
             console.log('[Terminal/SSH] Shell stream closed')
             this.zmodemHandler?.abort({ silent: true, sendCancelSequence: false, skipDrain: true })
+            this.probe?.stop()
+            this.probe = null
+            this.probeChannel?.dispose()
+            this.probeChannel = null
             this.status = 'disconnected'
             this.onStatusCallback(this.getSessionInfo())
           })
@@ -335,24 +377,20 @@ export class SshEngineSession {
             resolve()
           }
         })
-
-        // 2. Start Linux hardware monitoring probe after connection has stabilized
-        setTimeout(() => {
-          if (this.status === 'connected' && this.client) {
-            this.probe = new LinuxHardwareProbe(this.client, (stats) => {
-              this.onStatsCallback(stats)
-            })
-            this.probe.start(5000)
-          }
-        }, 3000)
       })
 
       const target = `${this.config.username ? `${this.config.username}@` : ''}${this.config.host}:${this.config.port || 22}`
-      this.onDataCallback(`\x1b[90m${t('terminal.connecting', { target })}\x1b[0m\r\n`)
+      const jumpHost = (this.config.jumpHost || '').trim()
+      this.onDataCallback(`\x1b[90m${t('terminal.connecting', { target })}${jumpHost ? ` (via ${jumpHost})` : ''}\x1b[0m\r\n`)
 
-      this.client.on('error', (err: any) => {
+      const handleConnectionError = (err: any): void => {
         console.error(`[Terminal/SSH] Connection error on ${this.config.host}:`, err)
         this.status = 'error'
+        this.probe?.stop()
+        this.probe = null
+        this.probeChannel?.dispose()
+        this.probeChannel = null
+        this.cleanupJump()
         const errMsg = err?.message || String(err)
         const errDetail = err?.code ? ` (${err.code})` : (err?.level ? ` [${err.level}]` : '')
         const fullErr = `${errMsg}${errDetail}`
@@ -362,7 +400,9 @@ export class SshEngineSession {
           isResolved = true
           reject(err)
         }
-      })
+      }
+
+      this.client.on('error', handleConnectionError)
 
       this.client.on('close', () => {
         console.log(`[Terminal/SSH] Connection closed: ${this.config.host}`)
@@ -371,15 +411,257 @@ export class SshEngineSession {
         this.cleanup()
       })
 
-      this.client.connect(connectConfig)
+      if (jumpHost) {
+        console.log(`[Terminal/SSH] Connecting to target via jump host ${jumpHost}`)
+        this.connectJumpHost(jumpHost, targetHost, Number(this.config.port) || 22)
+          .then((sock) => {
+            if (this.status !== 'connecting') {
+              try {
+                sock.destroy()
+              } catch {
+                // ignore
+              }
+              return
+            }
+            connectConfig.sock = sock
+            this.client.connect(connectConfig)
+          })
+          .catch((err) => {
+            handleConnectionError(err)
+          })
+      } else {
+        this.client.connect(connectConfig)
+      }
     })
+  }
+
+  private connectJumpHost(jumpHost: string, targetHost: string, targetPort: number): Promise<ClientChannel> {
+    return new Promise((resolve, reject) => {
+      const jumpClient = new Client()
+      this.jumpClient = jumpClient
+      let settled = false
+
+      const timeoutMs =
+        this.config.readyTimeout && this.config.readyTimeout > 100
+          ? this.config.readyTimeout
+          : this.config.totpSecret
+            ? 60000
+            : 20000
+
+      const cleanupOnError = (err: any): void => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        try {
+          jumpClient.removeAllListeners()
+          jumpClient.destroy()
+        } catch {
+          // ignore
+        }
+        if (this.jumpClient === jumpClient) {
+          this.jumpClient = null
+        }
+        reject(err)
+      }
+
+      const timer = setTimeout(() => {
+        cleanupOnError(new Error('跳转机连接超时'))
+      }, timeoutMs)
+
+      const jumpUsername = (this.config.jumpUsername || this.config.username || 'root').trim()
+      const jumpPassword = this.config.jumpPassword || this.config.password || ''
+      const jumpConfig: ConnectConfig = {
+        host: jumpHost,
+        port: Number(this.config.jumpPort) || 22,
+        username: jumpUsername,
+        readyTimeout: timeoutMs,
+        tryKeyboard: true
+      }
+
+      if (this.config.jumpPassword) {
+        jumpConfig.password = this.config.jumpPassword
+      } else if (this.config.authType === 'privateKey' && this.config.privateKey) {
+        // Allow the target private key to authenticate the jump host when no jump password is configured.
+        jumpConfig.privateKey = this.config.privateKey
+        if (this.config.passphrase) {
+          jumpConfig.passphrase = this.config.passphrase
+        }
+      } else if (jumpPassword) {
+        jumpConfig.password = jumpPassword
+      }
+
+      console.log(`[Terminal/SSH] Jump host connecting: ${jumpUsername}@${jumpHost}:${jumpConfig.port}`)
+
+      jumpClient.on('keyboard-interactive', (_name, _instructions, _lang, prompts, finish) => {
+        const responses = prompts.map((p) => (/password/i.test(p.prompt) ? jumpPassword : ''))
+        setTimeout(() => finish(responses), 50)
+      })
+
+      jumpClient.on('ready', () => {
+        // Use a non-zero originator port for servers that validate direct-tcpip requests.
+        const sourcePort = 40000 + Math.floor(Math.random() * 20000)
+        jumpClient.forwardOut('127.0.0.1', sourcePort, targetHost, targetPort, (err, stream) => {
+          if (settled) {
+            try {
+              stream?.destroy()
+            } catch {
+              // ignore
+            }
+            return
+          }
+          if (err) {
+            cleanupOnError(err)
+            return
+          }
+          settled = true
+          clearTimeout(timer)
+          console.log(`[Terminal/SSH] Jump tunnel established: ${jumpHost} -> ${targetHost}:${targetPort}`)
+          resolve(stream)
+        })
+      })
+
+      jumpClient.on('error', (err: any) => {
+        if (!settled) {
+          cleanupOnError(err)
+        } else {
+          console.error('[Terminal/SSH] Jump host error:', err)
+        }
+      })
+
+      jumpClient.on('close', () => {
+        if (!settled) {
+          cleanupOnError(new Error('跳转机连接已关闭'))
+        }
+      })
+
+      jumpClient.connect(jumpConfig)
+    })
+  }
+
+  private cleanupJump(): void {
+    if (this.jumpClient) {
+      try {
+        this.jumpClient.removeAllListeners()
+        this.jumpClient.end()
+        this.jumpClient.destroy()
+      } catch {
+        // ignore
+      }
+      this.jumpClient = null
+    }
+  }
+
+  private startHardwareProbe(mode?: HardwareProbeMode): void {
+    if (this.status !== 'connected' || !this.client) return
+    if (mode) this.probeMode = mode
+    this.probe?.stop()
+    const runner =
+      this.probeMode === 'bastion'
+        ? (command: string, options?: { timeoutMs?: number }) => {
+            if (this.status !== 'connected' || !this.probeChannel) {
+              const err: any = new Error('Terminal is not ready')
+              err.code = 'BUSY'
+              return Promise.reject(err)
+            }
+            if (this.zmodemHandler?.isSessionActive()) {
+              const err: any = new Error('Terminal is busy with a file transfer')
+              err.code = 'BUSY'
+              return Promise.reject(err)
+            }
+            return this.probeChannel.runCommand(
+              command,
+              Math.min(options?.timeoutMs ?? 5000, 2500)
+            )
+          }
+        : (command: string, options?: { timeoutMs?: number }) => this.runExecProbeCommand(command, options?.timeoutMs)
+
+    this.probe = new LinuxHardwareProbe(
+      runner,
+      (stats) => {
+        this.onStatsCallback(stats)
+      },
+      (status) => {
+        this.onStatsStatusCallback(status)
+      }
+    )
+    this.probe.start(5000)
+  }
+
+  private runExecProbeCommand(command: string, timeoutMs = 8000): Promise<string> {
+    return new Promise((resolve, reject) => {
+      if (this.status !== 'connected' || !this.client) {
+        reject(new Error('SSH session is not connected'))
+        return
+      }
+      let settled = false
+      let activeStream: ClientChannel | null = null
+      const timer = setTimeout(() => {
+        if (settled) return
+        settled = true
+        try {
+          activeStream?.close?.()
+        } catch {
+          // ignore
+        }
+        reject(new Error('SSH exec probe timed out'))
+      }, timeoutMs)
+
+      const finish = (err: Error | null, output?: string): void => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        if (err) reject(err)
+        else resolve(output || '')
+      }
+
+      try {
+        this.client.exec(command, (err, stream) => {
+          if (err || !stream) {
+            finish(err || new Error('SSH exec channel failed'))
+            return
+          }
+          activeStream = stream
+          let output = ''
+          stream.on('data', (data: Buffer) => {
+            output += data.toString()
+          })
+          stream.on('error', (streamErr: Error) => {
+            finish(streamErr)
+          })
+          stream.on('close', () => {
+            finish(null, output)
+          })
+        })
+      } catch (err: any) {
+        finish(err instanceof Error ? err : new Error(String(err)))
+      }
+    })
+  }
+
+  public restartProbe(mode?: HardwareProbeMode): void {
+    this.startHardwareProbe(mode)
+  }
+
+  public setProbeActive(active: boolean, mode?: HardwareProbeMode): void {
+    if (!active) {
+      this.probe?.stop()
+      this.probe = null
+      return
+    }
+    if (this.status === 'connected') {
+      this.startHardwareProbe(mode)
+    }
   }
 
   public write(data: string): void {
     if (data === '\x03') {
       const abortedZmodem = this.zmodemHandler?.abort() ?? false
       if (!abortedZmodem && this.shellStream && this.shellStream.writable) {
-        this.shellStream.write(data)
+        if (this.probeChannel) {
+          this.probeChannel.handleUserInput(data)
+        } else {
+          this.shellStream.write(data)
+        }
       }
       return
     }
@@ -387,7 +669,11 @@ export class SshEngineSession {
       return
     }
     if (this.shellStream && this.shellStream.writable) {
-      this.shellStream.write(data)
+      if (this.probeChannel) {
+        this.probeChannel.handleUserInput(data)
+      } else {
+        this.shellStream.write(data)
+      }
     }
   }
 
@@ -492,6 +778,10 @@ export class SshEngineSession {
       this.sftpClient = null
     }
     this.sftpPromise = null
+    if (this.probeChannel) {
+      this.probeChannel.dispose()
+      this.probeChannel = null
+    }
     if (this.shellStream) {
       this.shellStream.removeAllListeners()
       try {
@@ -510,5 +800,6 @@ export class SshEngineSession {
         // ignore
       }
     }
+    this.cleanupJump()
   }
 }

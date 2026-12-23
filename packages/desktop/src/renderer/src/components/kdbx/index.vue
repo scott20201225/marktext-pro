@@ -239,6 +239,9 @@
           </div>
         </div>
         <label>{{ getUrlLabel }}<el-input v-model="editDraft.url" :placeholder="getUrlPlaceholder" /></label>
+        <div v-if="editEntryType === 'SSH'" class="kdbx-bastion-row">
+          <el-checkbox v-model="editIsBastion">{{ t('kdbx.isBastion') }}</el-checkbox>
+        </div>
         <label>{{ t('kdbx.tags') }}<el-select v-model="editDraft.tags" multiple filterable allow-create default-first-option popper-class="kdbx-select-popper"><el-option v-for="tag in vault?.tags" :key="tag" :label="tag" :value="tag" /></el-select></label>
         <label>{{ t('kdbx.notes') }}<el-input v-model="editDraft.notes" type="textarea" :rows="4" /></label>
         <section class="kdbx-section">
@@ -430,6 +433,12 @@ interface ViewTotpItem {
 }
 
 const standardFieldKeys = ['Title', 'UserName', 'URL', 'Notes', 'Password']
+const BASTION_FIELD_KEYS = ['is_bastion', 'isbastion', 'bastion', 'is_bastion_host', 'bastion_host']
+const parseBastionFlag = (value: string): boolean => /^(1|true|yes|on|y|是)$/i.test((value || '').trim())
+const getBastionFlagFromFields = (fields: Array<{ key: string; value: string }>): boolean => {
+  const field = fields.find(item => BASTION_FIELD_KEYS.includes(item.key.toLowerCase()))
+  return parseBastionFlag(field?.value || '')
+}
 const { t } = useI18n()
 const messageBoxTheme = { customClass: 'kdbx-message-box' }
 const errorMessage = (reason: unknown, fallback: string): string => {
@@ -456,6 +465,7 @@ const locked = ref(true); const password = ref(''); const error = ref(''); const
 const query = ref(''); const searchFields = ref(['title', 'username', 'url', 'notes']); const showSearchOptions = ref(false)
 const selectedGroup = ref(''); const selectedTag = ref(''); const selectedUntagged = ref(false); const selectedRecycle = ref(false); const selectedEntryId = ref(''); const selectedEntryIds = ref(new Set<string>()); const draft = ref<KdbxEntryDetail | null>(null); const editDraft = ref<KdbxEntryDetail | null>(null); const passwordField = ref(''); const totpField = ref(''); const savingEntry = ref(false); const exportingEntries = ref(false); const editing = ref(false); const newEntry = ref(false); const showPassword = ref(false)
 const editEntryType = ref<'Normal' | 'SSH' | 'Telnet' | 'Serial' | 'RawSocket'>('Normal')
+const editIsBastion = ref(false)
 const expandedGroups = ref(new Set<string>()); const allItemsExpanded = ref(true); const attachmentInput = ref<HTMLInputElement | null>(null); const qrScanDialogRef = ref<InstanceType<typeof QrScanDialog> | null>(null); const batchImportDialogRef = ref<InstanceType<typeof BatchImportTotpDialog> | null>(null); const historyDialogVisible = ref(false); const historyPreview = ref<KdbxEntryRevision | null>(null); const attachmentPreviewVisible = ref(false); const attachmentPreviewUrl = ref(''); const attachmentPreviewName = ref('')
 const shareDialogVisible = ref(false)
 const shareDialogStep = ref<1 | 2>(1)
@@ -610,11 +620,19 @@ const clearCustomFields = (): void => { customFields.value = []; totpField.value
 const loadCustomFields = (detail: KdbxEntryDetail): void => {
   const totpEntry = detail.fields.find(field => isTotpField(field))
   totpField.value = totpEntry?.value || ''
-  customFields.value = detail.fields.filter(field => !standardFieldKeys.includes(field.key) && field !== totpEntry && field.key.toLowerCase() !== 'key_url_type').map(field => ({ ...field, id: `custom-${nextCustomFieldId++}` }))
+  editIsBastion.value = getBastionFlagFromFields(detail.fields)
+  customFields.value = detail.fields
+    .filter(field =>
+      !standardFieldKeys.includes(field.key) &&
+      field !== totpEntry &&
+      field.key.toLowerCase() !== 'key_url_type' &&
+      !BASTION_FIELD_KEYS.includes(field.key.toLowerCase())
+    )
+    .map(field => ({ ...field, id: `custom-${nextCustomFieldId++}` }))
 }
 const loadAttachments = (detail: KdbxEntryDetail): void => { attachmentDrafts.value = detail.attachments.map(attachment => ({ ...attachment, id: `attachment-${nextAttachmentDraftId++}`, removed: false })) }
 const clearAttachmentPreview = (): void => { if (attachmentPreviewUrl.value.startsWith('blob:')) URL.revokeObjectURL(attachmentPreviewUrl.value); attachmentPreviewUrl.value = ''; attachmentPreviewName.value = '' }
-const clearEditDraft = (): void => { editDraft.value = null; passwordField.value = ''; totpField.value = ''; editEntryType.value = 'Normal'; editing.value = false; newEntry.value = false; clearCustomFields(); attachmentDrafts.value = []; clearAttachmentPreview() }
+const clearEditDraft = (): void => { editDraft.value = null; passwordField.value = ''; totpField.value = ''; editEntryType.value = 'Normal'; editIsBastion.value = false; editing.value = false; newEntry.value = false; clearCustomFields(); attachmentDrafts.value = []; clearAttachmentPreview() }
 const clearDraft = (): void => { draft.value = null; selectedEntryId.value = ''; showPassword.value = false; revealedCustomFields.value = new Set(); clearEditDraft() }
 const lock = async(): Promise<void> => {
   const pathname = filePath.value
@@ -707,6 +725,7 @@ function parseEntryToTerminalConfig(entry: KdbxEntryDetail | KdbxEntrySummary, f
   const baudRateField = getFieldValue('baudrate') || getFieldValue('baud_rate')
   const serialPortField = getFieldValue('serialport') || getFieldValue('serial_port')
   const socketProtoField = getFieldValue('socketproto') || getFieldValue('socket_protocol')
+  const isBastion = getBastionFlagFromFields(fields)
 
   let type: TerminalProtocolType = 'ssh'
   const normalizedProto = (protocolField || '').toLowerCase()
@@ -791,6 +810,7 @@ function parseEntryToTerminalConfig(entry: KdbxEntryDetail | KdbxEntrySummary, f
     jumpPort: Number(jumpPortField) || 22,
     jumpUsername: jumpUserField,
     jumpPassword: jumpPassField,
+    isBastion: type === 'ssh' && isBastion,
     keepaliveInterval: 0,
     serialPort: serialPort || host,
     baudRate,
@@ -863,6 +883,10 @@ const toInput = (): KdbxEntryInput => {
     fields.push({ key: 'key_url_type', value: editEntryType.value, protected: false })
   }
   fields.push({ key: 'Password', value: passwordField.value, protected: true })
+  const filteredFields = fields.filter(field => !BASTION_FIELD_KEYS.includes(field.key.toLowerCase()))
+  if (editEntryType.value === 'SSH' && editIsBastion.value) {
+    filteredFields.push({ key: 'is_bastion', value: 'true', protected: false })
+  }
   return {
     groupId: active.groupId || selectedGroup.value,
     title: active.title,
@@ -870,7 +894,7 @@ const toInput = (): KdbxEntryInput => {
     url: active.url,
     notes: active.notes,
     tags: [...active.tags],
-    fields,
+    fields: filteredFields,
     attachments: {
       add: attachmentDrafts.value.filter(attachment => attachment.data && !attachment.removed).map(attachment => ({ name: attachment.name, data: attachment.data! })),
       remove: attachmentDrafts.value.filter(attachment => attachment.removed && !attachment.data).map(attachment => attachment.name)
@@ -881,7 +905,7 @@ const createGroup = async(parentId = selectedGroup.value): Promise<void> => { if
 const renameGroup = async(group: FlatGroup): Promise<void> => { if (!filePath.value) return; try { const { value } = await ElMessageBox.prompt(t('kdbx.groupName'), t('kdbx.renameGroup'), { ...messageBoxTheme, inputValue: group.name, confirmButtonText: t('common.ok'), cancelButtonText: t('common.cancel'), inputPattern: /\S/, inputErrorMessage: t('kdbx.groupNameRequired') }); vault.value = await window.electron.ipcRenderer.invoke('mt::kdbx::rename-group', filePath.value, group.id, value) } catch { /* cancelled */ } }
 const deleteGroup = async(group: FlatGroup): Promise<void> => { if (!filePath.value) return; try { await ElMessageBox.confirm(t('kdbx.deleteGroupConfirm', { name: group.name }), t('kdbx.delete'), { ...messageBoxTheme, confirmButtonText: t('common.ok'), cancelButtonText: t('common.cancel'), type: 'warning' }); vault.value = await window.electron.ipcRenderer.invoke('mt::kdbx::delete-group', filePath.value, group.id); clearEntrySelection(); if (selectedGroup.value === group.id) selectAll() } catch { /* cancelled */ } }
 const emptyRecycleBin = async(): Promise<void> => { if (!filePath.value) return; try { await ElMessageBox.confirm(t('kdbx.emptyRecycleBinConfirm'), t('kdbx.emptyRecycleBin'), { ...messageBoxTheme, confirmButtonText: t('kdbx.deletePermanently'), cancelButtonText: t('common.cancel'), type: 'warning' }); vault.value = await window.electron.ipcRenderer.invoke('mt::kdbx::empty-recycle-bin', filePath.value); clearEntrySelection(); selectedEntryId.value = ''; clearDraft() } catch { /* cancelled */ } }
-const createEntry = async(): Promise<void> => { if (!filePath.value || selectedRecycle.value) return; if (editing.value) { try { await ElMessageBox.confirm(t('kdbx.discardChangesConfirm'), t('kdbx.cancelEdit'), { ...messageBoxTheme, confirmButtonText: t('common.ok'), cancelButtonText: t('common.cancel'), type: 'warning' }) } catch { return } clearEditDraft() } const groupId = selectedGroup.value || flatGroups.value[0]?.id || ''; if (!groupId) return; editDraft.value = { id: '', groupId, title: '', username: '', url: '', notes: '', tags: [], updatedAt: null, groupPath: groupPathFor(groupId), isRecycleBin: false, fields: [], attachments: [], historyCount: 0, history: [] }; passwordField.value = ''; totpField.value = ''; editEntryType.value = 'Normal'; clearCustomFields(); attachmentDrafts.value = []; newEntry.value = true; editing.value = true }
+const createEntry = async(): Promise<void> => { if (!filePath.value || selectedRecycle.value) return; if (editing.value) { try { await ElMessageBox.confirm(t('kdbx.discardChangesConfirm'), t('kdbx.cancelEdit'), { ...messageBoxTheme, confirmButtonText: t('common.ok'), cancelButtonText: t('common.cancel'), type: 'warning' }) } catch { return } clearEditDraft() } const groupId = selectedGroup.value || flatGroups.value[0]?.id || ''; if (!groupId) return; editDraft.value = { id: '', groupId, title: '', username: '', url: '', notes: '', tags: [], updatedAt: null, groupPath: groupPathFor(groupId), isRecycleBin: false, fields: [], attachments: [], historyCount: 0, history: [] }; passwordField.value = ''; totpField.value = ''; editEntryType.value = 'Normal'; editIsBastion.value = false; clearCustomFields(); attachmentDrafts.value = []; newEntry.value = true; editing.value = true }
 const beginEdit = (): void => {
   if (!draft.value) return
   editDraft.value = structuredClone(toRaw(draft.value))
