@@ -290,6 +290,10 @@ onBeforeUnmount(() => {
 }
 
 .terminal-control-header {
+  /* `.terminal-main-workspace` paints a 40px surround-colored box-shadow.
+     Keep the header above that shadow so its controls stay visible. */
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
