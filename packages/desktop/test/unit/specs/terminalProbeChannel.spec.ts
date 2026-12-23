@@ -102,6 +102,62 @@ describe('TerminalProbeChannel', () => {
     expect(channel.isIdleAtPrompt()).toBe(true)
   })
 
+  it('rejects promptly on timeout, hides late probe output, and resumes at the next prompt', async () => {
+    advanceIdle()
+    const promise = channel.runCommand('echo probe')
+    const pending = promise.catch((err) => err)
+    const wrapped = stream.writes[0]
+    const beginMatch = wrapped.match(/__[A-Z0-9_]+_BEGIN__/)
+    const begin = beginMatch![0]
+    const end = begin.replace('_BEGIN__', '_END__')
+
+    channel.handleTerminalData(wrapped.slice(0, -1) + '\r\n')
+    channel.handleUserInput('ls\r')
+    vi.advanceTimersByTime(5000)
+    const err = await pending
+    expect(err).toMatchObject({ code: 'BUSY' })
+    expect(stream.writes[stream.writes.length - 1]).toBe('\x03')
+
+    // Late probe output / end marker must not leak to the terminal.
+    channel.handleTerminalData(`${begin}\r\nlate-output\r\n${end}\r\nroot@host:~# `)
+    const visible = forwarded.join('')
+    expect(visible).not.toContain('late-output')
+    expect(visible).not.toContain(begin)
+    expect(visible).not.toContain(end)
+    expect(stream.writes.slice(2)).toEqual(['ls\r'])
+  })
+
+  it('drops ANSI-highlighted / wrapped probe echo before the begin marker', async () => {
+    advanceIdle()
+    const promise = channel.runCommand('echo hello')
+    const wrapped = stream.writes[0]
+    const begin = wrapped.match(/__[A-Z0-9_]+_BEGIN__/)![0]
+    const end = begin.replace('_BEGIN__', '_END__')
+
+    channel.handleTerminalData(`\x1b[32mecho\x1b[0m ${wrapped.slice(5, -1)}\r\n`)
+    channel.handleTerminalData(`${begin}\r\nhello\r\n${end}\r\nroot@host:~# `)
+    await expect(promise).resolves.toContain('hello')
+
+    const visible = forwarded.join('')
+    expect(visible).not.toContain('echo')
+    expect(visible).not.toContain(begin)
+    expect(visible).toContain('root@host:~#')
+  })
+
+  it('detects bastion menu prompts separately from shell prompts', () => {
+    advanceIdle()
+    for (const prompt of ['\r\nOpt> ', '\r\n[Host]> ', '\r\nSearch: ']) {
+      channel.handleTerminalData(prompt)
+      expect(channel.isAtBastionMenu()).toBe(true)
+      vi.advanceTimersByTime(800)
+      expect(channel.isIdleAtPrompt()).toBe(false)
+    }
+    channel.handleTerminalData('\r\n[user@host ~]$ ')
+    vi.advanceTimersByTime(800)
+    expect(channel.isAtBastionMenu()).toBe(false)
+    expect(channel.isIdleAtPrompt()).toBe(true)
+  })
+
   it('rejects an in-flight probe and discards queued input on disconnect', async () => {
     advanceIdle()
     const promise = channel.runCommand('echo probe')
@@ -194,5 +250,52 @@ describe('LinuxHardwareProbe parsing', () => {
     expect(stats.ipAddresses).toEqual(['192.168.2.62', '10.0.0.5'])
     expect(stats.osName).toBe('Ubuntu 24.04.3 LTS')
     expect(stats.kernelVersion).toBe('Linux 6.8.0-149-generic')
+  })
+
+  it('resets CPU/network baselines when the collected host changes', () => {
+    const probe = new LinuxHardwareProbe(() => Promise.resolve(''), () => {})
+    const hostASample = (rxBytes: number, cpuUser: number) => [
+      '__MT_S_CPU__',
+      `cpu  ${cpuUser} 0 50 800 0 0 0 0 0`,
+      '__MT_S_MEM__',
+      'MemTotal: 1000000 kB',
+      'MemAvailable: 500000 kB',
+      '__MT_S_LOAD__',
+      '0.01 0.02 0.03 1/100 12345',
+      '__MT_S_NET__',
+      '  eth0: 1000 1 0 0 0 0 0 0 2000 1 0 0 0 0 0 0',
+      '__MT_S_UP__',
+      '12345.67 23456.78',
+      '__MT_S_HOST__',
+      'host-a',
+      '__MT_S_IP__',
+      '192.168.2.62',
+      ''
+    ].join('\n')
+    const hostBSample = (rxBytes: number) => [
+      '__MT_S_CPU__',
+      'cpu  999999 0 50 800 0 0 0 0 0',
+      '__MT_S_MEM__',
+      'MemTotal: 1000000 kB',
+      'MemAvailable: 500000 kB',
+      '__MT_S_LOAD__',
+      '0.01 0.02 0.03 1/100 12345',
+      '__MT_S_NET__',
+      `  eth0: ${rxBytes} 1 0 0 0 0 0 0 2000 1 0 0 0 0 0 0`,
+      '__MT_S_UP__',
+      '12345.67 23456.78',
+      '__MT_S_HOST__',
+      'host-b',
+      '__MT_S_IP__',
+      '10.0.0.5',
+      ''
+    ].join('\n')
+    const first = probe as any
+    first.parseOutput(hostASample(1000, 100))
+    first.parseOutput(hostASample(2000, 150))
+    const switched = first.parseOutput(hostBSample(9999999))
+    expect(switched.hostname).toBe('host-b')
+    expect(switched.cpuUsage).toBe(0)
+    expect(switched.networkRx).toBe(0)
   })
 })

@@ -83,6 +83,10 @@
           </el-form-item>
         </template>
 
+        <el-form-item>
+          <el-checkbox v-model="form.isBastion">{{ t('terminal.dialog.isBastion') }}</el-checkbox>
+        </el-form-item>
+
         <!-- Advanced SSH Options Toggle -->
         <el-collapse class="advanced-collapse">
           <el-collapse-item :title="t('terminal.dialog.advanced')">
@@ -266,6 +270,7 @@ const form = reactive<ITerminalConnectionConfig>({
   privateKey: '',
   passphrase: '',
   totpSecret: '',
+  isBastion: false,
   jumpHost: '',
   jumpPort: 22,
   jumpUsername: '',
@@ -363,6 +368,7 @@ function open(config?: Partial<ITerminalConnectionConfig>): void {
     privateKey: config?.privateKey || '',
     passphrase: config?.passphrase || '',
     totpSecret: config?.totpSecret || '',
+    isBastion: Boolean(config?.isBastion),
     jumpHost: config?.jumpHost || '',
     jumpPort: config?.jumpPort || 22,
     jumpUsername: config?.jumpUsername || '',

@@ -239,9 +239,27 @@
           </div>
         </div>
         <label>{{ getUrlLabel }}<el-input v-model="editDraft.url" :placeholder="getUrlPlaceholder" /></label>
-        <div v-if="editEntryType === 'SSH'" class="kdbx-bastion-row">
-          <el-checkbox v-model="editIsBastion">{{ t('kdbx.isBastion') }}</el-checkbox>
-        </div>
+        <template v-if="editEntryType === 'SSH'">
+          <label>{{ t('terminal.dialog.authType') }}
+            <el-select v-model="editSshAuthType">
+              <el-option :label="t('terminal.dialog.authPassword')" value="password" />
+              <el-option :label="t('terminal.dialog.authPrivateKey')" value="privateKey" />
+            </el-select>
+          </label>
+          <template v-if="editSshAuthType === 'privateKey'">
+            <label>{{ t('terminal.dialog.privateKey') }}<el-input v-model="editSshPrivateKey" type="textarea" :rows="5" :placeholder="t('terminal.dialog.privateKeyPlaceholder')" /></label>
+            <label>{{ t('terminal.dialog.passphrase') }}<el-input v-model="editSshPassphrase" type="password" show-password :placeholder="t('terminal.dialog.passphrasePlaceholder')" /></label>
+          </template>
+          <label>{{ t('terminal.dialog.jumpHost') }}<el-input v-model="editSshJumpHost" :placeholder="t('terminal.dialog.jumpHostPlaceholder')" /></label>
+          <div class="kdbx-ssh-inline-row">
+            <label>{{ t('terminal.dialog.jumpPort') }}<el-input-number v-model="editSshJumpPort" :min="1" :max="65535" /></label>
+            <label>{{ t('terminal.dialog.jumpUsername') }}<el-input v-model="editSshJumpUsername" :placeholder="t('terminal.dialog.jumpUsername')" /></label>
+          </div>
+          <label>{{ t('terminal.dialog.jumpPassword') }}<el-input v-model="editSshJumpPassword" type="password" show-password :placeholder="t('terminal.dialog.jumpPassword')" /></label>
+          <div class="kdbx-bastion-row">
+            <el-checkbox v-model="editIsBastion">{{ t('kdbx.isBastion') }}</el-checkbox>
+          </div>
+        </template>
         <label>{{ t('kdbx.tags') }}<el-select v-model="editDraft.tags" multiple filterable allow-create default-first-option popper-class="kdbx-select-popper"><el-option v-for="tag in vault?.tags" :key="tag" :label="tag" :value="tag" /></el-select></label>
         <label>{{ t('kdbx.notes') }}<el-input v-model="editDraft.notes" type="textarea" :rows="4" /></label>
         <section class="kdbx-section">
@@ -434,6 +452,7 @@ interface ViewTotpItem {
 
 const standardFieldKeys = ['Title', 'UserName', 'URL', 'Notes', 'Password']
 const BASTION_FIELD_KEYS = ['is_bastion', 'isbastion', 'bastion', 'is_bastion_host', 'bastion_host']
+const SSH_MANAGED_FIELD_KEYS = ['auth_type', 'authtype', 'privatekey', 'ssh_key', 'private_key', 'passphrase', 'jumphost', 'jump_host', 'jumpport', 'jump_port', 'jumpuser', 'jump_user', 'jumppass', 'jump_pass']
 const parseBastionFlag = (value: string): boolean => /^(1|true|yes|on|y|是)$/i.test((value || '').trim())
 const getBastionFlagFromFields = (fields: Array<{ key: string; value: string }>): boolean => {
   const field = fields.find(item => BASTION_FIELD_KEYS.includes(item.key.toLowerCase()))
@@ -466,6 +485,23 @@ const query = ref(''); const searchFields = ref(['title', 'username', 'url', 'no
 const selectedGroup = ref(''); const selectedTag = ref(''); const selectedUntagged = ref(false); const selectedRecycle = ref(false); const selectedEntryId = ref(''); const selectedEntryIds = ref(new Set<string>()); const draft = ref<KdbxEntryDetail | null>(null); const editDraft = ref<KdbxEntryDetail | null>(null); const passwordField = ref(''); const totpField = ref(''); const savingEntry = ref(false); const exportingEntries = ref(false); const editing = ref(false); const newEntry = ref(false); const showPassword = ref(false)
 const editEntryType = ref<'Normal' | 'SSH' | 'Telnet' | 'Serial' | 'RawSocket'>('Normal')
 const editIsBastion = ref(false)
+const editSshAuthType = ref<'password' | 'privateKey'>('password')
+const editSshPrivateKey = ref('')
+const editSshPassphrase = ref('')
+const editSshJumpHost = ref('')
+const editSshJumpPort = ref(22)
+const editSshJumpUsername = ref('')
+const editSshJumpPassword = ref('')
+const resetSshEditFields = (): void => {
+  editIsBastion.value = false
+  editSshAuthType.value = 'password'
+  editSshPrivateKey.value = ''
+  editSshPassphrase.value = ''
+  editSshJumpHost.value = ''
+  editSshJumpPort.value = 22
+  editSshJumpUsername.value = ''
+  editSshJumpPassword.value = ''
+}
 const expandedGroups = ref(new Set<string>()); const allItemsExpanded = ref(true); const attachmentInput = ref<HTMLInputElement | null>(null); const qrScanDialogRef = ref<InstanceType<typeof QrScanDialog> | null>(null); const batchImportDialogRef = ref<InstanceType<typeof BatchImportTotpDialog> | null>(null); const historyDialogVisible = ref(false); const historyPreview = ref<KdbxEntryRevision | null>(null); const attachmentPreviewVisible = ref(false); const attachmentPreviewUrl = ref(''); const attachmentPreviewName = ref('')
 const shareDialogVisible = ref(false)
 const shareDialogStep = ref<1 | 2>(1)
@@ -621,18 +657,39 @@ const loadCustomFields = (detail: KdbxEntryDetail): void => {
   const totpEntry = detail.fields.find(field => isTotpField(field))
   totpField.value = totpEntry?.value || ''
   editIsBastion.value = getBastionFlagFromFields(detail.fields)
+  const findValue = (keys: string[]): string =>
+    detail.fields.find(field => keys.includes(field.key.toLowerCase()))?.value || ''
+  editSshPrivateKey.value = findValue(['privatekey', 'ssh_key', 'private_key'])
+  editSshPassphrase.value = findValue(['passphrase'])
+  const authTypeRaw = findValue(['auth_type', 'authtype']).trim().toLowerCase()
+  editSshAuthType.value =
+    authTypeRaw === 'privatekey' || authTypeRaw === 'private_key'
+      ? 'privateKey'
+      : authTypeRaw === 'password'
+        ? 'password'
+        : editSshPrivateKey.value
+          ? 'privateKey'
+          : 'password'
+  editSshJumpHost.value = findValue(['jumphost', 'jump_host'])
+  editSshJumpPort.value = Number(findValue(['jumpport', 'jump_port'])) || 22
+  editSshJumpUsername.value = findValue(['jumpuser', 'jump_user'])
+  editSshJumpPassword.value = findValue(['jumppass', 'jump_pass'])
   customFields.value = detail.fields
-    .filter(field =>
-      !standardFieldKeys.includes(field.key) &&
-      field !== totpEntry &&
-      field.key.toLowerCase() !== 'key_url_type' &&
-      !BASTION_FIELD_KEYS.includes(field.key.toLowerCase())
-    )
+    .filter(field => {
+      const key = field.key.toLowerCase()
+      return (
+        !standardFieldKeys.includes(field.key) &&
+        field !== totpEntry &&
+        key !== 'key_url_type' &&
+        !BASTION_FIELD_KEYS.includes(key) &&
+        !SSH_MANAGED_FIELD_KEYS.includes(key)
+      )
+    })
     .map(field => ({ ...field, id: `custom-${nextCustomFieldId++}` }))
 }
 const loadAttachments = (detail: KdbxEntryDetail): void => { attachmentDrafts.value = detail.attachments.map(attachment => ({ ...attachment, id: `attachment-${nextAttachmentDraftId++}`, removed: false })) }
 const clearAttachmentPreview = (): void => { if (attachmentPreviewUrl.value.startsWith('blob:')) URL.revokeObjectURL(attachmentPreviewUrl.value); attachmentPreviewUrl.value = ''; attachmentPreviewName.value = '' }
-const clearEditDraft = (): void => { editDraft.value = null; passwordField.value = ''; totpField.value = ''; editEntryType.value = 'Normal'; editIsBastion.value = false; editing.value = false; newEntry.value = false; clearCustomFields(); attachmentDrafts.value = []; clearAttachmentPreview() }
+const clearEditDraft = (): void => { editDraft.value = null; passwordField.value = ''; totpField.value = ''; editEntryType.value = 'Normal'; resetSshEditFields(); editing.value = false; newEntry.value = false; clearCustomFields(); attachmentDrafts.value = []; clearAttachmentPreview() }
 const clearDraft = (): void => { draft.value = null; selectedEntryId.value = ''; showPassword.value = false; revealedCustomFields.value = new Set(); clearEditDraft() }
 const lock = async(): Promise<void> => {
   const pathname = filePath.value
@@ -794,6 +851,16 @@ function parseEntryToTerminalConfig(entry: KdbxEntryDetail | KdbxEntrySummary, f
     totpSecret = totpItem.value
   }
 
+  const authTypeField = (getFieldValue('auth_type') || getFieldValue('authtype')).trim().toLowerCase()
+  const authType: ITerminalConnectionConfig['authType'] =
+    authTypeField === 'privatekey' || authTypeField === 'private_key'
+      ? 'privateKey'
+      : authTypeField === 'password'
+        ? 'password'
+        : privateKeyField
+          ? 'privateKey'
+          : 'password'
+
   return {
     id: `kdbx_${entry.id}_${Date.now()}`,
     name: entry.title || host || serialPort || t('kdbx.terminalConnection'),
@@ -801,7 +868,7 @@ function parseEntryToTerminalConfig(entry: KdbxEntryDetail | KdbxEntrySummary, f
     host: host || '127.0.0.1',
     port,
     username: username || (type === 'ssh' ? 'root' : ''),
-    authType: privateKeyField ? 'privateKey' : 'password',
+    authType,
     password,
     privateKey: privateKeyField,
     passphrase: passphraseField,
@@ -883,9 +950,33 @@ const toInput = (): KdbxEntryInput => {
     fields.push({ key: 'key_url_type', value: editEntryType.value, protected: false })
   }
   fields.push({ key: 'Password', value: passwordField.value, protected: true })
-  const filteredFields = fields.filter(field => !BASTION_FIELD_KEYS.includes(field.key.toLowerCase()))
-  if (editEntryType.value === 'SSH' && editIsBastion.value) {
-    filteredFields.push({ key: 'is_bastion', value: 'true', protected: false })
+  const managedKeys = new Set([...BASTION_FIELD_KEYS, ...SSH_MANAGED_FIELD_KEYS])
+  const filteredFields = fields.filter(field => !managedKeys.has(field.key.toLowerCase()))
+  if (editEntryType.value === 'SSH') {
+    filteredFields.push({ key: 'auth_type', value: editSshAuthType.value, protected: false })
+    if (editSshPrivateKey.value.trim()) {
+      filteredFields.push({ key: 'privatekey', value: editSshPrivateKey.value, protected: true })
+    }
+    if (editSshPassphrase.value) {
+      filteredFields.push({ key: 'passphrase', value: editSshPassphrase.value, protected: true })
+    }
+    const jumpHost = editSshJumpHost.value.trim()
+    if (jumpHost) {
+      filteredFields.push({ key: 'jumphost', value: jumpHost, protected: false })
+      const jumpPort = Number(editSshJumpPort.value) || 22
+      if (jumpPort !== 22) {
+        filteredFields.push({ key: 'jumpport', value: String(jumpPort), protected: false })
+      }
+      if (editSshJumpUsername.value.trim()) {
+        filteredFields.push({ key: 'jumpuser', value: editSshJumpUsername.value.trim(), protected: false })
+      }
+      if (editSshJumpPassword.value) {
+        filteredFields.push({ key: 'jumppass', value: editSshJumpPassword.value, protected: true })
+      }
+    }
+    if (editIsBastion.value) {
+      filteredFields.push({ key: 'is_bastion', value: 'true', protected: false })
+    }
   }
   return {
     groupId: active.groupId || selectedGroup.value,
@@ -905,7 +996,7 @@ const createGroup = async(parentId = selectedGroup.value): Promise<void> => { if
 const renameGroup = async(group: FlatGroup): Promise<void> => { if (!filePath.value) return; try { const { value } = await ElMessageBox.prompt(t('kdbx.groupName'), t('kdbx.renameGroup'), { ...messageBoxTheme, inputValue: group.name, confirmButtonText: t('common.ok'), cancelButtonText: t('common.cancel'), inputPattern: /\S/, inputErrorMessage: t('kdbx.groupNameRequired') }); vault.value = await window.electron.ipcRenderer.invoke('mt::kdbx::rename-group', filePath.value, group.id, value) } catch { /* cancelled */ } }
 const deleteGroup = async(group: FlatGroup): Promise<void> => { if (!filePath.value) return; try { await ElMessageBox.confirm(t('kdbx.deleteGroupConfirm', { name: group.name }), t('kdbx.delete'), { ...messageBoxTheme, confirmButtonText: t('common.ok'), cancelButtonText: t('common.cancel'), type: 'warning' }); vault.value = await window.electron.ipcRenderer.invoke('mt::kdbx::delete-group', filePath.value, group.id); clearEntrySelection(); if (selectedGroup.value === group.id) selectAll() } catch { /* cancelled */ } }
 const emptyRecycleBin = async(): Promise<void> => { if (!filePath.value) return; try { await ElMessageBox.confirm(t('kdbx.emptyRecycleBinConfirm'), t('kdbx.emptyRecycleBin'), { ...messageBoxTheme, confirmButtonText: t('kdbx.deletePermanently'), cancelButtonText: t('common.cancel'), type: 'warning' }); vault.value = await window.electron.ipcRenderer.invoke('mt::kdbx::empty-recycle-bin', filePath.value); clearEntrySelection(); selectedEntryId.value = ''; clearDraft() } catch { /* cancelled */ } }
-const createEntry = async(): Promise<void> => { if (!filePath.value || selectedRecycle.value) return; if (editing.value) { try { await ElMessageBox.confirm(t('kdbx.discardChangesConfirm'), t('kdbx.cancelEdit'), { ...messageBoxTheme, confirmButtonText: t('common.ok'), cancelButtonText: t('common.cancel'), type: 'warning' }) } catch { return } clearEditDraft() } const groupId = selectedGroup.value || flatGroups.value[0]?.id || ''; if (!groupId) return; editDraft.value = { id: '', groupId, title: '', username: '', url: '', notes: '', tags: [], updatedAt: null, groupPath: groupPathFor(groupId), isRecycleBin: false, fields: [], attachments: [], historyCount: 0, history: [] }; passwordField.value = ''; totpField.value = ''; editEntryType.value = 'Normal'; editIsBastion.value = false; clearCustomFields(); attachmentDrafts.value = []; newEntry.value = true; editing.value = true }
+const createEntry = async(): Promise<void> => { if (!filePath.value || selectedRecycle.value) return; if (editing.value) { try { await ElMessageBox.confirm(t('kdbx.discardChangesConfirm'), t('kdbx.cancelEdit'), { ...messageBoxTheme, confirmButtonText: t('common.ok'), cancelButtonText: t('common.cancel'), type: 'warning' }) } catch { return } clearEditDraft() } const groupId = selectedGroup.value || flatGroups.value[0]?.id || ''; if (!groupId) return; editDraft.value = { id: '', groupId, title: '', username: '', url: '', notes: '', tags: [], updatedAt: null, groupPath: groupPathFor(groupId), isRecycleBin: false, fields: [], attachments: [], historyCount: 0, history: [] }; passwordField.value = ''; totpField.value = ''; editEntryType.value = 'Normal'; resetSshEditFields(); clearCustomFields(); attachmentDrafts.value = []; newEntry.value = true; editing.value = true }
 const beginEdit = (): void => {
   if (!draft.value) return
   editDraft.value = structuredClone(toRaw(draft.value))
@@ -1350,4 +1441,25 @@ body.frosted-opaque .kdbx-toolbar { background: var(--editorBgColor); backdrop-f
 
 <style>
 body.frosted-opaque .kdbx-toolbar { background: var(--editorBgColor); backdrop-filter: none; }
+</style>
+
+<style scoped>
+.kdbx-ssh-inline-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.kdbx-ssh-inline-row > label {
+  display: grid;
+  gap: 6px;
+  color: var(--editorColor50);
+  font-size: 12px;
+}
+.kdbx-ssh-inline-row :deep(.el-input-number) {
+  width: 100%;
+}
+.kdbx-bastion-row {
+  display: flex;
+  align-items: center;
+}
 </style>

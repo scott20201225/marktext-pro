@@ -2385,7 +2385,8 @@
       "enterHostFirst": "请先输入主机地址",
       "testSuccess": "连接成功，网络延迟: {ms} ms",
       "testFailed": "连接测试失败: {error}",
-      "saveSuccess": "已保存连接配置"
+      "saveSuccess": "已保存连接配置",
+      "isBastion": "堡垒机（监控跟随当前终端）"
     }
   },
   "pdf": {

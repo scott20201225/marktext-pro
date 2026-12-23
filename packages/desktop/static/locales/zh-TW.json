@@ -2143,7 +2143,8 @@
       "enterHostFirst": "Please enter host address first",
       "testSuccess": "Connected successfully, latency: {ms} ms",
       "testFailed": "Connection test failed: {error}",
-      "saveSuccess": "Connection config saved"
+      "saveSuccess": "Connection config saved",
+      "isBastion": "堡壘機（監控跟隨目前終端）"
     }
   },
   "pdf": {

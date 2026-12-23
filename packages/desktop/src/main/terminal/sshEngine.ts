@@ -141,6 +141,7 @@ export class SshEngineSession {
   public probe: LinuxHardwareProbe | null = null
   private probeChannel: TerminalProbeChannel | null = null
   private probeMode: HardwareProbeMode = 'default'
+  private bastionIdentity: { hostname?: string; ips: string[] } | null = null
   public status: ITerminalSessionInfo['status'] = 'connecting'
   public has2fa = false
   public zmodemHandler: ZModemSessionHandler | null = null
@@ -196,6 +197,7 @@ export class SshEngineSession {
     this.probe = null
     this.probeChannel?.dispose()
     this.probeChannel = null
+    this.bastionIdentity = null
     triggerLocalNetworkPrompt()
     this.client = new Client()
     this.status = 'connecting'
@@ -294,6 +296,9 @@ export class SshEngineSession {
         console.log(`[Terminal/SSH] Successfully connected to ${this.config.host}:${this.config.port || 22}`)
         this.status = 'connected'
         this.onStatusCallback(this.getSessionInfo())
+        if (this.config.isBastion) {
+          void this.loadBastionIdentity()
+        }
 
         // 1. Open Shell channel
         this.client.shell({ term: 'xterm-256color', cols: this.currentCols, rows: this.currentRows }, (err, stream) => {
@@ -568,23 +573,73 @@ export class SshEngineSession {
               err.code = 'BUSY'
               return Promise.reject(err)
             }
-            return this.probeChannel.runCommand(
-              command,
-              Math.min(options?.timeoutMs ?? 5000, 2500)
-            )
+            if (this.probeChannel.isAtBastionMenu()) {
+              const err: any = new Error('Current terminal is on the bastion host menu')
+              err.code = 'BASTION'
+              return Promise.reject(err)
+            }
+            return this.probeChannel.runCommand(command, options?.timeoutMs ?? 8000)
           }
         : (command: string, options?: { timeoutMs?: number }) => this.runExecProbeCommand(command, options?.timeoutMs)
 
     this.probe = new LinuxHardwareProbe(
       runner,
       (stats) => {
-        this.onStatsCallback(stats)
+        this.onStatsCallback(this.annotateBastionStats(stats))
       },
       (status) => {
         this.onStatsStatusCallback(status)
       }
     )
     this.probe.start(5000)
+  }
+
+  private async loadBastionIdentity(): Promise<void> {
+    if (!this.config.isBastion || this.status !== 'connected') return
+    try {
+      const output = await this.runExecProbeCommand(
+        "cat /proc/sys/kernel/hostname 2>/dev/null; echo; hostname -I 2>/dev/null",
+        3000
+      )
+      const lines = output
+        .replace(/\r\n/g, '\n')
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+      if (lines.length === 0) return
+      const hostname = /^[A-Za-z0-9._-]{1,255}$/.test(lines[0]) ? lines[0] : undefined
+      const ips = lines
+        .slice(1)
+        .join(' ')
+        .split(/\s+/)
+        .map((value) => value.trim())
+        .filter(Boolean)
+      if (!hostname && ips.length === 0) return
+      this.bastionIdentity = { hostname, ips }
+    } catch {
+      // Bastion SSH servers often disable extra exec channels; fall back to
+      // comparing the configured host and collected hostname/IP.
+      this.bastionIdentity = null
+    }
+  }
+
+  private annotateBastionStats(stats: IHardwareStats): IHardwareStats {
+    if (!this.config.isBastion) return stats
+    const candidates = [
+      this.config.host,
+      this.config.jumpHost,
+      this.bastionIdentity?.hostname,
+      ...(this.bastionIdentity?.ips || [])
+    ]
+      .map((value) => (value || '').trim().toLowerCase())
+      .filter(Boolean)
+    if (candidates.length === 0) return { ...stats, onBastionHost: false }
+    const ips = (stats.ipAddresses || []).map((value) => value.toLowerCase())
+    const hostname = (stats.hostname || '').toLowerCase()
+    const onBastionHost = candidates.some(
+      (candidate) => ips.includes(candidate) || hostname === candidate
+    )
+    return { ...stats, onBastionHost }
   }
 
   private runExecProbeCommand(command: string, timeoutMs = 8000): Promise<string> {
@@ -782,6 +837,7 @@ export class SshEngineSession {
       this.probeChannel.dispose()
       this.probeChannel = null
     }
+    this.bastionIdentity = null
     if (this.shellStream) {
       this.shellStream.removeAllListeners()
       try {

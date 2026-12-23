@@ -34,7 +34,7 @@ export interface ITerminalConnectionConfig {
 }
 
 export type TerminalSessionStatus = 'connecting' | 'connected' | 'disconnected' | 'error'
-export type HardwareStatsStatus = 'collecting' | 'ready' | 'waiting' | 'unsupported' | 'error'
+export type HardwareStatsStatus = 'collecting' | 'ready' | 'waiting' | 'bastion' | 'unsupported' | 'error'
 export type HardwareProbeMode = 'default' | 'bastion'
 
 export interface ITerminalSessionInfo {
@@ -83,6 +83,7 @@ export interface IHardwareStats {
   ipAddresses?: string[]
   osName?: string
   kernelVersion?: string
+  onBastionHost?: boolean
   loadAvg: [number, number, number]
   networkRx: number
   networkTx: number

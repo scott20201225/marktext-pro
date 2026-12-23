@@ -235,6 +235,8 @@ const canRetry = computed(
 const reachedTarget = ref(false)
 const isOnJumpHost = computed(() => {
   if (!props.isBastion || !hasLiveStats.value) return false
+  const serverVerdict = props.stats?.onBastionHost
+  if (typeof serverVerdict === 'boolean') return serverVerdict
   const candidates = [props.host, props.jumpHost]
     .map((value) => (value || '').trim().toLowerCase())
     .filter(Boolean)
@@ -244,7 +246,11 @@ const isOnJumpHost = computed(() => {
   return candidates.some((candidate) => ips.includes(candidate) || hostname === candidate)
 })
 const isBastionUnavailable = computed(
-  () => props.isBastion && (isOnJumpHost.value || (!hasLiveStats.value && !reachedTarget.value))
+  () =>
+    props.isBastion &&
+    (props.status === 'bastion' ||
+      isOnJumpHost.value ||
+      (!hasLiveStats.value && !reachedTarget.value))
 )
 const showData = computed(() => hasLiveStats.value && !isOnJumpHost.value)
 const data = computed<IHardwareStats>(() => (showData.value && props.stats ? props.stats : EMPTY_STATS))
@@ -253,6 +259,7 @@ const statusMessage = computed(() => {
   if (props.status === 'connecting' || props.status === 'disconnected') {
     return placeholderText.value
   }
+  if (props.status === 'bastion') return t('terminal.stats.bastionNoData')
   return isBastionUnavailable.value ? t('terminal.stats.bastionNoData') : placeholderText.value
 })
 
@@ -311,6 +318,8 @@ const placeholderText = computed(() => {
       return t('terminal.stats.error')
     case 'waiting':
       return t('terminal.stats.waiting')
+    case 'bastion':
+      return t('terminal.stats.bastionNoData')
     default:
       return t('terminal.stats.collecting')
   }
@@ -340,7 +349,7 @@ function pushCapped(target: { value: number[] }, value: number): void {
 watch(
   () => props.status,
   (status) => {
-    if (status === 'connecting' || status === 'disconnected') {
+    if (status === 'connecting' || status === 'disconnected' || status === 'bastion') {
       reachedTarget.value = false
     }
   }

@@ -52,6 +52,7 @@ export class LinuxHardwareProbe {
   private lastRxBytes = 0
   private lastTxBytes = 0
   private lastNetTime = 0
+  private lastHostKey = ''
 
   constructor(
     runCommand: HardwareProbeRunner,
@@ -119,6 +120,11 @@ export class LinuxHardwareProbe {
         if (!this.active) return
         // Terminal is busy (user is typing / running a fullscreen app). Skip this
         // tick and try again later instead of treating it as a probe failure.
+        if (err?.code === 'BASTION') {
+          this.hasStats = false
+          this.onStatusCallback?.('bastion')
+          return
+        }
         if (err?.code === 'BUSY') {
           if (!this.hasStats) {
             this.onStatusCallback?.('waiting')
@@ -195,6 +201,27 @@ export class LinuxHardwareProbe {
       let osName: string | undefined
       let kernelVersion: string | undefined
       const diskUsage: IDiskUsage[] = []
+
+      // Identify current host first so jump-host -> target transitions reset
+      // CPU/network baselines instead of diffing counters from two machines.
+      const hostLine = sections.host.find((line) => line.trim())
+      if (hostLine) hostname = hostLine.trim().slice(0, 255)
+      const ipTokens = sections.ip
+        .join(' ')
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean)
+      const ips = ipTokens.filter((token) => /^\d{1,3}(?:\.\d{1,3}){3}$/.test(token) && !token.startsWith('127.'))
+      if (ips.length > 0) ipAddresses = Array.from(new Set(ips))
+      const hostKey = `${hostname || ''}|${(ipAddresses || []).join(',')}`
+      if (hostKey !== '|' && this.lastHostKey && hostKey !== this.lastHostKey) {
+        this.lastCpuTotal = 0
+        this.lastCpuIdle = 0
+        this.lastRxBytes = 0
+        this.lastTxBytes = 0
+        this.lastNetTime = 0
+      }
+      if (hostKey !== '|') this.lastHostKey = hostKey
 
       // 1. Parse CPU from /proc/stat
       for (const line of sections.cpu) {
@@ -291,23 +318,13 @@ export class LinuxHardwareProbe {
       }
 
       // 6. Hostname
-      const hostLine = sections.host.find((line) => line.trim())
-      if (hostLine) hostname = hostLine.trim().slice(0, 255)
+      // (hostname / IP addresses were parsed before CPU so host changes can reset baselines)
 
       // Process count / logged in users
       const procValue = parseInt((sections.proc.join('') || '').trim(), 10)
       if (Number.isFinite(procValue) && procValue >= 0) processCount = procValue
       const usersValue = parseInt((sections.users.join('') || '').trim(), 10)
       if (Number.isFinite(usersValue) && usersValue >= 0) loggedInUsers = usersValue
-
-      // IPv4 addresses from hostname -I
-      const ipTokens = sections.ip
-        .join(' ')
-        .trim()
-        .split(/\s+/)
-        .filter(Boolean)
-      const ips = ipTokens.filter((token) => /^\d{1,3}(?:\.\d{1,3}){3}$/.test(token) && !token.startsWith('127.'))
-      if (ips.length > 0) ipAddresses = Array.from(new Set(ips))
 
       // OS name from /etc/os-release
       const osLine = sections.os.find((line) => /^PRETTY_NAME=/.test(line.trim()))

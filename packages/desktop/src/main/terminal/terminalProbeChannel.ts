@@ -78,6 +78,8 @@ export class TerminalProbeChannel {
   private queuedInput: string[] = []
   private pendingClearLine = false
   private awaitingCommandOutput = false
+  private discardingUntilPrompt = false
+  private discardTimer: NodeJS.Timeout | null = null
   private disposed = false
   constructor(stream: IProbeWritable, options: ITerminalProbeChannelOptions) {
     this.stream = stream
@@ -87,10 +89,15 @@ export class TerminalProbeChannel {
   public handleTerminalData(text: string): void {
     if (this.disposed || !text) return
     this.lastOutputTime = Date.now()
-    if (!this.capture) {
-      this.awaitingCommandOutput = false
-    }
     this.updateTerminalState(text)
+
+    if (this.discardingUntilPrompt) {
+      const last = this.getLastPlainLine()
+      if (last && this.isRecognizedShellPrompt(last)) {
+        this.finishDiscardAndResume()
+      }
+      return
+    }
 
     if (this.capture) {
       this.capture.buffer += text
@@ -98,6 +105,7 @@ export class TerminalProbeChannel {
       return
     }
 
+    this.awaitingCommandOutput = false
     this.forwardToTerminal(text)
   }
 
@@ -108,6 +116,16 @@ export class TerminalProbeChannel {
       this.awaitingCommandOutput = true
     }
     this.trackPendingInput(data)
+
+    if (this.discardingUntilPrompt) {
+      if (data.includes('\x03')) {
+        this.finishDiscardAndResume()
+        this.stream.write(data)
+        return
+      }
+      this.queuedInput.push(data)
+      return
+    }
 
     if (this.capture) {
       if (data.includes('\x03')) {
@@ -146,12 +164,17 @@ export class TerminalProbeChannel {
         if (!this.capture || this.capture.begin !== begin) return
         const capture = this.capture
         this.capture = null
-        // Fail open: never silently swallow terminal output.
-        if (capture.buffer) {
-          this.forwardToTerminal(capture.buffer)
+        this.pendingClearLine = false
+        this.awaitingCommandOutput = false
+        // Never leak the probe command/output into the user's terminal. Abort
+        // the slow remote command and swallow everything until the prompt returns.
+        this.beginDiscardUntilPrompt()
+        try {
+          this.stream.write('\x03')
+        } catch {
+          // ignore
         }
-        this.flushQueuedInput()
-        reject(new Error('Terminal probe command timed out'))
+        capture.reject(busyError('Terminal probe command timed out'))
       }, timeoutMs)
 
       this.capture = {
@@ -199,20 +222,15 @@ export class TerminalProbeChannel {
     return false
   }
 
-  public isIdleAtPrompt(now = Date.now()): boolean {
-    if (this.disposed || this.capture || this.altScreen) return false
-    if (now - this.lastOutputTime < 700) return false
-    if (now - this.lastInputTime < 500) return false
-    if (this.pendingInputLine.length > 0) return false
-    if (this.awaitingCommandOutput) return false
-
+  private getLastPlainLine(): string | null {
     const lines = this.plainTail
       .split(/\r?\n|\r/)
       .map((line) => line.trim())
       .filter(Boolean)
-    if (lines.length === 0) return false
+    return lines.length > 0 ? lines[lines.length - 1] : null
+  }
 
-    const last = lines[lines.length - 1]
+  private isRecognizedShellPrompt(last: string): boolean {
     if (last.length > 200) return false
     if (this.isExcludedPromptLine(last)) return false
 
@@ -237,6 +255,26 @@ export class TerminalProbeChannel {
     return /^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+(?:\s+[^>]*)?[>＞]\s*$/.test(last)
   }
 
+  public isIdleAtPrompt(now = Date.now()): boolean {
+    if (this.disposed || this.capture || this.altScreen || this.discardingUntilPrompt) return false
+    if (now - this.lastOutputTime < 700) return false
+    if (now - this.lastInputTime < 500) return false
+    if (this.pendingInputLine.length > 0) return false
+    if (this.awaitingCommandOutput) return false
+
+    const last = this.getLastPlainLine()
+    return last ? this.isRecognizedShellPrompt(last) : false
+  }
+
+  public isAtBastionMenu(): boolean {
+    if (this.disposed || this.capture || this.altScreen || this.discardingUntilPrompt) return false
+    const last = this.getLastPlainLine()
+    if (!last) return false
+    if (/^no assets$/i.test(last)) return true
+    if (/^(?:请选择|输入.*搜索|搜索|主机列表)\s*[:：]?\s*$/.test(last)) return true
+    return /^(?:opt|search|host|select|choice|menu|option|\[\s*(?:host|opt|search|select|menu|choice|asset|target)[^\]]*\])\s*[:：>＞]?\s*$/i.test(last)
+  }
+
   public cancelActiveProbe(): void {
     if (!this.capture) return
     const capture = this.capture
@@ -255,12 +293,40 @@ export class TerminalProbeChannel {
     if (this.disposed) return
     this.disposed = true
     this.queuedInput = []
+    this.discardingUntilPrompt = false
+    if (this.discardTimer) {
+      clearTimeout(this.discardTimer)
+      this.discardTimer = null
+    }
     if (this.capture) {
       clearTimeout(this.capture.timer)
       const reject = this.capture.reject
       this.capture = null
       reject(busyError('Terminal channel closed'))
     }
+  }
+
+  private beginDiscardUntilPrompt(): void {
+    this.discardingUntilPrompt = true
+    if (this.discardTimer) clearTimeout(this.discardTimer)
+    // Safety fallback in case the remote shell never returns to a prompt.
+    this.discardTimer = setTimeout(() => {
+      this.discardTimer = null
+      if (this.discardingUntilPrompt) {
+        this.finishDiscardAndResume()
+      }
+    }, 10000)
+  }
+
+  private finishDiscardAndResume(): void {
+    if (this.discardTimer) {
+      clearTimeout(this.discardTimer)
+      this.discardTimer = null
+    }
+    this.discardingUntilPrompt = false
+    this.awaitingCommandOutput = false
+    this.pendingClearLine = false
+    this.flushQueuedInput()
   }
 
   private forwardToTerminal(text: string): void {
@@ -336,39 +402,11 @@ export class TerminalProbeChannel {
 
     if (beginIndex === -1 || endIndex === -1) return
 
-    const payload: string[] = []
-    const visible: string[] = []
-
-    // The echoed wrapped command may wrap across visual lines depending on the
-    // shell/terminal width; remove the whole span that carries our nonce.
-    let echoStart = -1
-    let echoEnd = -1
-    for (let index = 0; index < beginIndex; index++) {
-      const line = lines[index]
-      if (
-        line.includes(capture.begin) ||
-        line.includes(capture.end) ||
-        line.includes(capture.wrapped)
-      ) {
-        if (echoStart === -1) echoStart = index
-        echoEnd = index
-      }
-    }
-
-    for (let index = 0; index < lines.length; index++) {
-      const line = lines[index]
-      if (index > beginIndex && index < endIndex) {
-        payload.push(line)
-        continue
-      }
-      if (index === beginIndex || index === endIndex) continue
-      if (echoStart !== -1 && index >= echoStart && index <= echoEnd) continue
-      // Also drop any stray echo fragment containing our unique nonce.
-      if (line.includes(capture.begin) || line.includes(capture.end) || line.includes(capture.wrapped)) {
-        continue
-      }
-      visible.push(line)
-    }
+    const payload = lines.slice(beginIndex + 1, endIndex)
+    // Everything before the begin marker is our echoed command (possibly wrapped
+    // or syntax-highlighted); drop it entirely so probe text can never leak.
+    // Only text after the end marker (normally the fresh prompt) is visible.
+    const visible = lines.slice(endIndex + 1)
 
     const output = payload.join('')
     this.capture = null

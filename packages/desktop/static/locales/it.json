@@ -2135,7 +2135,8 @@
       "enterHostFirst": "Please enter host address first",
       "testSuccess": "Connected successfully, latency: {ms} ms",
       "testFailed": "Connection test failed: {error}",
-      "saveSuccess": "Connection config saved"
+      "saveSuccess": "Connection config saved",
+      "isBastion": "Host bastion (monitoraggio tramite terminale corrente)"
     }
   },
   "pdf": {
