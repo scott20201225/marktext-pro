@@ -245,6 +245,10 @@ const handleLeftIconClick = (name: string): void => {
     window.electron.ipcRenderer.send('mt::trigger-clipboard-history')
     return
   }
+  if (name === 'fastNote') {
+    window.electron.ipcRenderer.send('mt::trigger-fast-note')
+    return
+  }
 
   if (rightColumn.value === name) {
     // Capture the expanded width BEFORE collapsing: once rightColumn is '',

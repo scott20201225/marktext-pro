@@ -336,6 +336,7 @@
       "collapseWorkspace": "Çalışma alanını daralt",
       "screenCapture": "Ekran Görüntüsü",
       "clipboardHistory": "Pano Geçmişi",
+      "fastNote": "Hızlı Not",
       "lanShare": "Yerel Ağ Paylaşımı",
       "switchGitWorkspace": "Çalışma alanını değiştir",
       "mergeWorkspace": "Başka Alanı Buraya Birleştir",
@@ -855,6 +856,7 @@
     "file": {
       "newWindow": "Yeni Pencere",
       "newTab": "Yeni Sekme",
+      "fastNote": "Hızlı Not",
       "openFile": "Dosya Aç",
       "openFolder": "Klasör Aç",
       "save": "Kaydet",

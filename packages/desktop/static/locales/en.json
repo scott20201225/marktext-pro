@@ -340,6 +340,7 @@
       "collapseWorkspace": "Collapse Workspace",
       "screenCapture": "Screen Capture",
       "clipboardHistory": "Clipboard History",
+      "fastNote": "Fast Note",
       "lanShare": "LAN Share",
       "switchGitWorkspace": "Switch Workspace",
       "mergeWorkspace": "Merge Workspace Into Current",
@@ -1097,6 +1098,7 @@
     "file": {
       "newWindow": "New Window",
       "newTab": "New Tab",
+      "fastNote": "Fast Note",
       "openFile": "Open File",
       "openFolder": "Open Folder",
       "save": "Save",

@@ -640,6 +640,15 @@ onMounted(() => {
   window.electron.ipcRenderer.on('mt::mindmap::closed', closeMindMap)
   window.electron.ipcRenderer.on('mt::pdf::opened', openPdf)
   window.electron.ipcRenderer.on('mt::pdf::closed', closePdf)
+  const unsubscribeFastNote = window.electron.ipcRenderer.on('mt::fast-note-created', () => {
+    if (workbench.value !== 'editor') {
+      handleWorkbenchSwitch(new CustomEvent('marktextpro:switch-workbench', { detail: 'editor' }))
+    }
+    setTimeout(() => {
+      bus.emit('editor-focus')
+    }, 80)
+  })
+  cleanups.push(unsubscribeFastNote)
   window.electron.ipcRenderer.on('mt::drawio::autosave-changed', (_event, enabled) => {
     window.electron.ipcRenderer.send('mt::drawio-autosave-changed', enabled)
   })

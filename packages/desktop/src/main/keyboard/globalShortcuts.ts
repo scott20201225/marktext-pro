@@ -199,6 +199,7 @@ export const isMarkShotHisRunning = (): boolean => {
 
 let coordinationTimer: NodeJS.Timeout | null = null
 let isShortcutsRegisteredByMarkText = false
+let fastNoteHandler: (() => void) | null = null
 
 const screenshotShortcuts = [
   'Control+Shift+1',
@@ -209,13 +210,16 @@ const screenshotShortcuts = [
   'CommandOrControl+Shift+F1'
 ]
 
+const fastNoteShortcuts = isOsx
+  ? [
+      'Control+Shift+2',
+      'Command+Shift+2',
+      'Control+Shift+F2',
+      'Command+Shift+F2'
+    ]
+  : ['Control+Shift+2', 'Control+Shift+F2']
+
 const clipboardShortcuts = [
-  'Control+Shift+2',
-  'Command+Shift+2',
-  'Control+Shift+F2',
-  'Command+Shift+F2',
-  'CommandOrControl+Shift+2',
-  'CommandOrControl+Shift+F2',
   'Control+Shift+3',
   'Command+Shift+3',
   'Control+Shift+F3',
@@ -228,6 +232,11 @@ const unregisterOurShortcuts = (): void => {
   if (!isShortcutsRegisteredByMarkText) return
   log.info('[GlobalShortcuts] Yielding / unregistering global shortcuts in MarkTextPro...')
   for (const s of screenshotShortcuts) {
+    try {
+      globalShortcut.unregister(s)
+    } catch {}
+  }
+  for (const s of fastNoteShortcuts) {
     try {
       globalShortcut.unregister(s)
     } catch {}
@@ -270,15 +279,34 @@ const registerOurShortcuts = (): void => {
     }
   }
 
-  // 2. Clipboard History / Pin shortcuts: 2 & 3 (Ctrl+Shift+2 / Cmd+Shift+2 / F2 / Ctrl+Shift+3)
+  // 2. Fast Note shortcuts: 2 ONLY (Ctrl+Shift+2 / Cmd+Shift+2 / F2)
+  // Conflict avoidance rule: If MarkNotePro is running, MarkTextPro yields shortcut 2.
+  for (const shortcut of fastNoteShortcuts) {
+    try {
+      if (!globalShortcut.isRegistered(shortcut)) {
+        globalShortcut.register(shortcut, () => {
+          if (isMarkNoteProRunning()) {
+            log.info(`[GlobalShortcut] MarkNotePro is active. MarkTextPro yields shortcut 2 (${shortcut}).`)
+            return
+          }
+          log.info(`[GlobalShortcut] 🔥 MarkTextPro triggered fast note via: ${shortcut} (isOsx=${isOsx})`)
+          fastNoteHandler?.()
+        })
+      }
+    } catch (e) {
+      log.warn(`[GlobalShortcut] Error registering ${shortcut}:`, e)
+    }
+  }
+
+  // 3. Clipboard History shortcuts: 3 ONLY (Ctrl+Shift+3 / Cmd+Shift+3 / F3)
   // On macOS: use native Cocoa mode; On non-macOS: use Electron mode
-  // Conflict avoidance rule: If MarkNotePro or MarkShotHis is running, MarkTextPro yields shortcut 2/3.
+  // Conflict avoidance rule: If MarkNotePro or MarkShotHis is running, MarkTextPro yields shortcut 3.
   for (const shortcut of clipboardShortcuts) {
     try {
       if (!globalShortcut.isRegistered(shortcut)) {
         globalShortcut.register(shortcut, () => {
           if (isMarkNoteProRunning() || isMarkShotHisRunning()) {
-            log.info(`[GlobalShortcut] MarkNotePro or MarkShotHis is active. MarkTextPro yields shortcut 2/3 (${shortcut}).`)
+            log.info(`[GlobalShortcut] MarkNotePro or MarkShotHis is active. MarkTextPro yields shortcut 3 (${shortcut}).`)
             return
           }
           log.info(`[GlobalShortcut] 🔥 MarkTextPro triggered clipboard modal via: ${shortcut} (isOsx=${isOsx})`)
@@ -298,7 +326,12 @@ const registerOurShortcuts = (): void => {
   log.info('[GlobalShortcuts] MarkTextPro successfully registered global shortcuts')
 }
 
-export const registerGlobalShortcuts = (): void => {
+export interface GlobalShortcutsOptions {
+  onFastNote?: () => void
+}
+
+export const registerGlobalShortcuts = (options: GlobalShortcutsOptions = {}): void => {
+  fastNoteHandler = options.onFastNote ?? null
   writePidFile()
 
   if (isOsx) {
