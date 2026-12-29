@@ -2040,7 +2040,8 @@
       "confirmDelete": "Delete",
       "deleteSuccess": "Deleted: {name}",
       "deleteFailed": "Failed to delete: {error}",
-      "bastionMenuHint": "Veuillez d'abord accéder à l'hôte cible dans le terminal, puis actualisez SFTP"
+      "bastionMenuHint": "Veuillez d'abord accéder à l'hôte cible dans le terminal, puis actualisez SFTP",
+      "permissionDenied": "Le compte actuel n'a pas la permission d'accéder à ce répertoire"
     },
     "zmodem": {
       "downloadTitle": "ZMODEM Download: {name}",

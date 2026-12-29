@@ -2041,7 +2041,8 @@
       "confirmDelete": "Delete",
       "deleteSuccess": "Deleted: {name}",
       "deleteFailed": "Failed to delete: {error}",
-      "bastionMenuHint": "Bitte wechseln Sie zuerst im Terminal zum Zielhost und aktualisieren Sie dann SFTP"
+      "bastionMenuHint": "Bitte wechseln Sie zuerst im Terminal zum Zielhost und aktualisieren Sie dann SFTP",
+      "permissionDenied": "Das aktuelle Konto hat keine Berechtigung für dieses Verzeichnis"
     },
     "zmodem": {
       "downloadTitle": "ZMODEM Download: {name}",

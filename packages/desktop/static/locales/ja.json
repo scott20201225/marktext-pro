@@ -2040,7 +2040,8 @@
       "confirmDelete": "Delete",
       "deleteSuccess": "Deleted: {name}",
       "deleteFailed": "Failed to delete: {error}",
-      "bastionMenuHint": "先にターミナルで対象ホストへ移動してから SFTP を更新してください"
+      "bastionMenuHint": "先にターミナルで対象ホストへ移動してから SFTP を更新してください",
+      "permissionDenied": "現在のアカウントにはこのディレクトリへのアクセス権限がありません"
     },
     "zmodem": {
       "downloadTitle": "ZMODEM Download: {name}",
