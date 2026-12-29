@@ -2041,7 +2041,8 @@
       "deleteSuccess": "Deleted: {name}",
       "deleteFailed": "Failed to delete: {error}",
       "bastionMenuHint": "Primero entre al host de destino en la terminal y luego actualice SFTP",
-      "permissionDenied": "La cuenta actual no tiene permiso para acceder a este directorio"
+      "permissionDenied": "La cuenta actual no tiene permiso para acceder a este directorio",
+      "fileExists": "El archivo ya existe"
     },
     "zmodem": {
       "downloadTitle": "ZMODEM Download: {name}",

@@ -2041,7 +2041,8 @@
       "deleteSuccess": "Deleted: {name}",
       "deleteFailed": "Failed to delete: {error}",
       "bastionMenuHint": "Lütfen önce terminalde hedef ana bilgisayara girin, ardından SFTP'yi yenileyin",
-      "permissionDenied": "Mevcut hesabın bu dizine erişim izni yok"
+      "permissionDenied": "Mevcut hesabın bu dizine erişim izni yok",
+      "fileExists": "Dosya zaten var"
     },
     "zmodem": {
       "downloadTitle": "ZMODEM Download: {name}",

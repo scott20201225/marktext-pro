@@ -2049,7 +2049,8 @@
       "deleteSuccess": "Deleted: {name}",
       "deleteFailed": "Failed to delete: {error}",
       "bastionMenuHint": "請先在終端中進入目標主機後再重新整理 SFTP",
-      "permissionDenied": "目前帳號沒有權限存取此目錄"
+      "permissionDenied": "目前帳號沒有權限存取此目錄",
+      "fileExists": "檔案已存在"
     },
     "zmodem": {
       "downloadTitle": "ZMODEM Download: {name}",
