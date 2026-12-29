@@ -628,7 +628,7 @@ export class ParagraphFrontMenu extends BaseFloat {
         else if (label === 'order-list') {
             state = {
                 name: 'order-list',
-                meta: { delimiter, loose: !!loose, start: resolveAdjacentOrderListStart(block) },
+                meta: { delimiter, loose: !!loose, start: resolveAdjacentOrderListStart(block, delimiter) },
                 children: childContents.map(children => ({
                     name: 'list-item',
                     children,
