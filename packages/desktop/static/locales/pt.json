@@ -1978,6 +1978,22 @@
       "readyConnecting": "[2FA Info] New OTP cycle ready, proceeding with login...",
       "expiringWait": "[2FA Info] OTP expiring ({sec}s remaining), waiting for new cycle..."
     },
+    "hostKey": {
+      "unknownTitle": "Chave de host SSH desconhecida",
+      "mismatchTitle": "Aviso: A chave do host SSH foi alterada",
+      "unknownNotice": "Esta é a primeira vez que você se conecta a este host. Verifique a impressão digital antes de confiar.",
+      "mismatchWarning": "A impressão digital da chave do host mudou desde a última conexão! Isso pode indicar um ataque man-in-the-middle ou reinstalação do servidor.",
+      "host": "Host",
+      "jumpHost": "Host de salto",
+      "keyType": "Tipo de chave",
+      "fingerprint": "Impressão digital SHA256",
+      "oldFingerprint": "Impressão digital salva",
+      "newFingerprint": "Impressão digital recebida",
+      "trustAndSave": "Confiar e salvar",
+      "allowOnce": "Permitir uma vez",
+      "updateTrust": "Atualizar confiança e continuar",
+      "reject": "Rejeitar"
+    },
     "sftp": {
       "title": "SFTP File Transfer",
       "tooltip": "SFTP File Transfer",

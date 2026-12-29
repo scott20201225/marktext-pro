@@ -1978,6 +1978,22 @@
       "readyConnecting": "[2FA Info] New OTP cycle ready, proceeding with login...",
       "expiringWait": "[2FA Info] OTP expiring ({sec}s remaining), waiting for new cycle..."
     },
+    "hostKey": {
+      "unknownTitle": "Clave de host SSH desconocida",
+      "mismatchTitle": "Advertencia: La clave del host SSH ha cambiado",
+      "unknownNotice": "Esta es la primera vez que se conecta a este host. Verifique su huella antes de confiar en ella.",
+      "mismatchWarning": "¡La huella de la clave del host ha cambiado desde la última conexión! Esto podría indicar un ataque de intermediario o una reinstalación del servidor.",
+      "host": "Host",
+      "jumpHost": "Host de salto",
+      "keyType": "Tipo de clave",
+      "fingerprint": "Huella SHA256",
+      "oldFingerprint": "Huella guardada",
+      "newFingerprint": "Huella recibida",
+      "trustAndSave": "Confiar y guardar",
+      "allowOnce": "Permitir una vez",
+      "updateTrust": "Actualizar confianza y continuar",
+      "reject": "Rechazar"
+    },
     "sftp": {
       "title": "SFTP File Transfer",
       "tooltip": "SFTP File Transfer",

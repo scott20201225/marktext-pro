@@ -1978,6 +1978,22 @@
       "readyConnecting": "[2FA Info] New OTP cycle ready, proceeding with login...",
       "expiringWait": "[2FA Info] OTP expiring ({sec}s remaining), waiting for new cycle..."
     },
+    "hostKey": {
+      "unknownTitle": "Bilinmeyen SSH Ana Makine Anahtarı",
+      "mismatchTitle": "Uyarı: SSH Ana Makine Anahtarı Değişti",
+      "unknownNotice": "Bu ana makineye ilk kez bağlanıyorsunuz. Güvenmeden önce parmak izini doğrulayın.",
+      "mismatchWarning": "Ana makine anahtar parmak izi son bağlantınızdan bu yana değişti! Bu bir ortadaki adam saldırısına veya sunucu yeniden kurulumuna işaret edebilir.",
+      "host": "Ana Makine",
+      "jumpHost": "Atlama Ana Makinesi",
+      "keyType": "Anahtar Türü",
+      "fingerprint": "SHA256 Parmak İzi",
+      "oldFingerprint": "Kayıtlı Parmak İzi",
+      "newFingerprint": "Alınan Parmak İzi",
+      "trustAndSave": "Güven ve Kaydet",
+      "allowOnce": "Bir Kez İzin Ver",
+      "updateTrust": "Güveni Güncelle ve Devam Et",
+      "reject": "Reddet"
+    },
     "sftp": {
       "title": "SFTP File Transfer",
       "tooltip": "SFTP File Transfer",
