@@ -1,63 +1,14 @@
 import { randomBytes } from 'crypto'
 import * as fs from 'fs'
-import * as path from 'path'
 import { PassThrough } from 'stream'
 
 export type ShellFileCommandRunner = (command: string, timeoutMs: number, options?: { fast?: boolean }) => Promise<string>
-
-export interface ShellZmodemBridge {
-  canUseZmodem: () => boolean
-  runDownload: (options: {
-    command: string
-    localPath: string
-    remoteSize?: number
-    onProgress?: (transferredBytes: number, totalBytes: number) => void
-    signal?: AbortSignal
-  }) => Promise<void>
-  runUpload: (options: {
-    command: string
-    localPath: string
-    remoteName: string
-    onProgress?: (transferredBytes: number, totalBytes: number) => void
-    signal?: AbortSignal
-  }) => Promise<void>
-}
-
-interface ZmodemToolCapability {
-  available: boolean
-  args: string
-}
 
 const READ_CHUNK_SIZE = 128 * 1024
 // Interactive shells are usually in canonical mode with a line limit around 4096
 // bytes, so each base64 upload chunk must stay well below that.
 const WRITE_CHUNK_BYTES = 1800
 const SENTINEL_PREFIX = '__MTRC_'
-
-const isTransientShellError = (err: any): boolean => {
-  const message = err?.message || String(err)
-  return (
-    err?.code === 'BUSY' ||
-    err?.code === 'MONITOR_BUSY' ||
-    err?.code === 'BASTION' ||
-    /timed out|interrupted|cancelled|disposed|ended|busy/i.test(message)
-  )
-}
-
-const isZmodemFallbackError = (err: any): boolean => {
-  const code = err?.code
-  if (code === 'SFTP_TRANSFER_CANCELLED') return false
-  if (code === 'BUSY') return true
-  // Any ZMODEM-side protocol/handshake/timeout/stall failure is non-fatal:
-  // fall back to the original shell chunk mode so downloads/uploads always
-  // complete even when the pty is not binary-safe end-to-end.
-  return typeof code === 'string' && code.startsWith('ZMODEM_')
-}
-
-const isZmodemSessionDisableError = (err: any): boolean => {
-  const code = err?.code
-  return typeof code === 'string' && code.startsWith('ZMODEM_')
-}
 
 const isBusyError = (err: any): boolean => {
   const message = err?.message || String(err)
@@ -103,23 +54,13 @@ export class ShellSftpClient {
   private queue: Promise<void> = Promise.resolve()
   private aborted = false
   private ddFullblockSupport: boolean | null = null
-  private szCapability: ZmodemToolCapability | null = null
-  private rzCapability: ZmodemToolCapability | null = null
-  private szSessionDisabled = false
-  private rzSessionDisabled = false
-
   constructor(
     private readonly runner: ShellFileCommandRunner,
-    private readonly onTransferActivity?: (delta: 1 | -1) => void,
-    private readonly zmodemBridge?: ShellZmodemBridge
+    private readonly onTransferActivity?: (delta: 1 | -1) => void
   ) {}
 
   public resetProbeCache(): void {
     this.ddFullblockSupport = null
-    this.szCapability = null
-    this.rzCapability = null
-    this.szSessionDisabled = false
-    this.rzSessionDisabled = false
   }
 
   public end(): void {
@@ -380,44 +321,6 @@ export class ShellSftpClient {
     return size
   }
 
-  private async probeZmodemTool(tool: 'sz' | 'rz'): Promise<ZmodemToolCapability> {
-    if (tool === 'sz' ? this.szSessionDisabled : this.rzSessionDisabled) {
-      return { available: false, args: '' }
-    }
-    const cached = tool === 'sz' ? this.szCapability : this.rzCapability
-    if (cached !== null) return cached
-
-    try {
-      const output = await this.execOk(
-        `( command -v ${tool} >/dev/null 2>&1 || { printf '__MT_NO_ZMODEM__'; exit 0; }; ` +
-          `(${tool} --help 2>&1 || ${tool} -V 2>&1 || true) | head -n 25 )`,
-        5000
-      )
-      if (output.includes('__MT_NO_ZMODEM__')) {
-        const res = { available: false, args: '' }
-        if (tool === 'sz') this.szCapability = res
-        else this.rzCapability = res
-        return res
-      }
-      const flags: string[] = []
-      if (/--quiet|(?:^|[\s,])-[a-zA-Z]*q\b/i.test(output)) flags.push('-q')
-      if (/--binary|(?:^|[\s,])-[a-zA-Z]*b\b/i.test(output)) flags.push('-b')
-      if (/--escape|(?:^|[\s,])-[a-zA-Z]*e\b/i.test(output)) flags.push('-e')
-      if (tool === 'rz' && /--overwrite|(?:^|[\s,])-[a-zA-Z]*y\b/i.test(output)) flags.push('-y')
-      const res = { available: true, args: flags.join(' ') }
-      if (tool === 'sz') this.szCapability = res
-      else this.rzCapability = res
-      return res
-    } catch (err: any) {
-      if (!isTransientShellError(err)) {
-        const res = { available: false, args: '' }
-        if (tool === 'sz') this.szCapability = res
-        else this.rzCapability = res
-      }
-      return { available: false, args: '' }
-    }
-  }
-
   private async supportsDdFullblock(): Promise<boolean> {
     if (this.ddFullblockSupport !== null) return this.ddFullblockSupport
     try {
@@ -471,48 +374,6 @@ export class ShellSftpClient {
     const tempPath = `${remotePath}.mt-upload-${randomBytes(4).toString('hex')}.tmp`
     this.onTransferActivity?.(1)
     try {
-      if (total > 0 && this.zmodemBridge?.canUseZmodem()) {
-        const rzCap = await this.probeZmodemTool('rz')
-        if (rzCap.available && !this.aborted && !signal?.aborted) {
-          const remoteDir = path.posix.dirname(tempPath)
-          const remoteName = path.posix.basename(tempPath)
-          const rzCmd = ['rz', rzCap.args].filter(Boolean).join(' ')
-          const command = `cd -- ${this.quote(remoteDir)} && ${rzCmd}`
-          try {
-            await this.enqueue(async () => {
-              if (this.aborted || signal?.aborted) {
-                throw new Error(signal?.aborted ? 'Transfer cancelled' : 'SFTP session ended')
-              }
-              await this.zmodemBridge!.runUpload({
-                command,
-                localPath,
-                remoteName,
-                onProgress: (sent, size) => step?.(sent, 0, size || total),
-                signal
-              })
-            })
-            if (this.aborted || signal?.aborted) {
-              throw new Error(signal?.aborted ? 'Transfer cancelled' : 'SFTP session ended')
-            }
-            await this.execOk(this.atomicReplaceCommand(tempPath, remotePath), 30000, 20000, true)
-            return
-          } catch (zmodemErr: any) {
-            if (this.aborted || signal?.aborted || !isZmodemFallbackError(zmodemErr)) {
-              throw zmodemErr
-            }
-            if (isZmodemSessionDisableError(zmodemErr)) {
-              this.rzSessionDisabled = true
-            }
-            try {
-              await this.execOk(`rm -f -- ${this.quote(tempPath)}`, 5000, 5000, true)
-            } catch {
-              // ignore cleanup before fallback
-            }
-            console.warn('[ShellSftpClient] ZMODEM rz upload failed, falling back to shell chunks:', zmodemErr?.code || '', zmodemErr?.message || zmodemErr)
-          }
-        }
-      }
-
       const fd = await fs.promises.open(localPath, 'r')
       try {
         await this.execOk(`: > ${this.quote(tempPath)}`, 15000)
@@ -611,36 +472,6 @@ export class ShellSftpClient {
       const total = await this.fileSize(remotePath)
       if (this.aborted || signal?.aborted) throw new Error(signal?.aborted ? 'Transfer cancelled' : 'SFTP session ended')
 
-      if (total > 0 && this.zmodemBridge?.canUseZmodem()) {
-        const szCap = await this.probeZmodemTool('sz')
-        if (szCap.available && !this.aborted && !signal?.aborted) {
-          const command = `${['sz', szCap.args, this.quote(remotePath)].filter(Boolean).join(' ')}`
-          try {
-            await this.enqueue(async () => {
-              if (this.aborted || signal?.aborted) {
-                throw new Error(signal?.aborted ? 'Transfer cancelled' : 'SFTP session ended')
-              }
-              await this.zmodemBridge!.runDownload({
-                command,
-                localPath,
-                remoteSize: total,
-                onProgress: (transferred, size) => step?.(transferred, 0, size || total),
-                signal
-              })
-            })
-            return
-          } catch (zmodemErr: any) {
-            if (this.aborted || signal?.aborted || !isZmodemFallbackError(zmodemErr)) {
-              throw zmodemErr
-            }
-            if (isZmodemSessionDisableError(zmodemErr)) {
-              this.szSessionDisabled = true
-            }
-            console.warn('[ShellSftpClient] ZMODEM sz download failed, falling back to shell chunks:', zmodemErr?.code || '', zmodemErr?.message || zmodemErr)
-          }
-        }
-      }
-
       stream = fs.createWriteStream(localPath)
       const activeStream = stream
       let streamError: Error | null = null
@@ -704,10 +535,9 @@ export class BastionSftpClient {
     private readonly getNativeSftp: () => Promise<any>,
     private readonly shouldUseNative: () => boolean,
     private readonly closeNativeSftp: () => void,
-    onTransferActivity?: (delta: 1 | -1) => void,
-    zmodemBridge?: ShellZmodemBridge
+    onTransferActivity?: (delta: 1 | -1) => void
   ) {
-    this.shell = new ShellSftpClient(runner, onTransferActivity, zmodemBridge)
+    this.shell = new ShellSftpClient(runner, onTransferActivity)
   }
 
   public end(): void {

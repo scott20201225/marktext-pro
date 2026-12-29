@@ -1128,34 +1128,6 @@ export class SshEngineSession {
     return this.probeChannel!.runCommand(command, timeoutMs, options)
   }
 
-  private async runShellZmodemTransfer(options: {
-    mode: 'receive' | 'send'
-    command: string
-    localPath: string
-    remoteName?: string
-    remoteSize?: number
-    onProgress?: (transferredBytes: number, totalBytes: number) => void
-    signal?: AbortSignal
-  }): Promise<void> {
-    await this.waitForShellTransferChannelReady()
-    if (!this.zmodemHandler || !this.probeChannel) {
-      const err: any = new Error('ZMODEM handler is unavailable')
-      err.code = 'ZMODEM_UNAVAILABLE'
-      throw err
-    }
-    await this.zmodemHandler.runProgrammaticTransfer(
-      {
-        mode: options.mode,
-        localPath: options.localPath,
-        remoteName: options.remoteName,
-        remoteSize: options.remoteSize,
-        onProgress: options.onProgress,
-        signal: options.signal
-      },
-      () => this.probeChannel!.launchCommandForTransfer(options.command, { fast: true })
-    )
-  }
-
   public async getSftpClient(): Promise<any> {
     if (this.sftpClient) return this.sftpClient
     if (this.sftpPromise) return this.sftpPromise
@@ -1201,32 +1173,6 @@ export class SshEngineSession {
         () => this.closeNativeSftpClient(),
         (delta) => {
           this.activeSftpTransfers = Math.max(0, this.activeSftpTransfers + delta)
-        },
-        {
-          canUseZmodem: () =>
-            this.status === 'connected' &&
-            Boolean(this.probeChannel) &&
-            Boolean(this.zmodemHandler) &&
-            !this.zmodemHandler!.isSessionActive() &&
-            !this.probeChannel!.isAtBastionMenu(),
-          runDownload: (opts) =>
-            this.runShellZmodemTransfer({
-              mode: 'receive',
-              command: opts.command,
-              localPath: opts.localPath,
-              remoteSize: opts.remoteSize,
-              onProgress: opts.onProgress,
-              signal: opts.signal
-            }),
-          runUpload: (opts) =>
-            this.runShellZmodemTransfer({
-              mode: 'send',
-              command: opts.command,
-              localPath: opts.localPath,
-              remoteName: opts.remoteName,
-              onProgress: opts.onProgress,
-              signal: opts.signal
-            })
         }
       )
       return this.sftpClient
