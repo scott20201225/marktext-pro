@@ -150,8 +150,21 @@ function applyTheme(): void {
   }
 }
 
+function isContainerVisible(): boolean {
+  const el = containerRef.value
+  if (!el) return false
+  if (typeof document !== 'undefined' && document.hidden) return false
+  const style = window.getComputedStyle(el)
+  if (style.display === 'none' || style.visibility === 'hidden') return false
+  return el.offsetParent !== null && el.clientWidth > 0 && el.clientHeight > 0
+}
+
 function fitAndSyncSize(forceResize = false): void {
   if (!fitAddon || !term) return
+  // Hidden tabs (v-show=false / minimized window) have no real geometry.
+  // Running fit() there produces degenerate cols/rows and triggers repeated
+  // PTY setWindow -> SIGWINCH -> remote prompt redraw spam.
+  if (!isContainerVisible()) return
   try {
     const prevCols = term.cols
     const prevRows = term.rows
@@ -297,7 +310,7 @@ function initTerminal(): void {
 
   // Observe container size
   resizeObserver = new ResizeObserver(() => {
-    if (props.isActive && fitAddon && term) {
+    if (props.isActive && fitAddon && term && isContainerVisible()) {
       fitAndSyncSize()
     }
   })

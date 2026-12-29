@@ -163,9 +163,18 @@ export class ZModemSessionHandler {
   public consume(chunk: Buffer): void {
     if (this.isDraining) {
       const now = Date.now()
+      // In-flight ZMODEM binary bytes can keep arriving for seconds after the
+      // cancel sequence is sent (large pty/TCP buffers). Never let them leak
+      // into the interactive shell/terminal output; keep draining while the
+      // stream still looks like binary protocol noise.
+      if (hasZmodemBinaryNoise(chunk)) {
+        this.drainMaxUntil = Math.max(this.drainMaxUntil, now + DRAIN_MAX_MS)
+        this.scheduleDrainQuietTimer()
+        return
+      }
       if (now >= this.drainMaxUntil) {
         this.finishPostAbortDrain()
-      } else if (now < this.drainMinUntil || hasZmodemBinaryNoise(chunk)) {
+      } else if (now < this.drainMinUntil) {
         this.scheduleDrainQuietTimer()
         return
       } else {
