@@ -2063,7 +2063,12 @@
       "deleteFailed": "Failed to delete: {error}",
       "bastionMenuHint": "먼저 터미널에서 대상 호스트로 이동한 후 SFTP를 새로 고치세요",
       "permissionDenied": "현재 계정에 이 디렉터리에 접근할 권한이 없습니다",
-      "fileExists": "파일이 이미 존재합니다"
+      "fileExists": "파일이 이미 존재합니다",
+      "activeTransfersTitle": "진행 중인 전송",
+      "terminate": "종료",
+      "clearActiveConfirm": "진행 중인 전송이 {count}개 있습니다. 종료하면 되돌릴 수 없습니다. 계속하시겠습니까?",
+      "dismissActiveConfirm": "이 전송이 아직 진행 중입니다. 종료하시겠습니까?",
+      "transferCancelled": "전송이 종료되었습니다"
     },
     "zmodem": {
       "downloadTitle": "ZMODEM Download: {name}",

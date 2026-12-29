@@ -2071,7 +2071,12 @@
       "deleteFailed": "Failed to delete: {error}",
       "bastionMenuHint": "請先在終端中進入目標主機後再重新整理 SFTP",
       "permissionDenied": "目前帳號沒有權限存取此目錄",
-      "fileExists": "檔案已存在"
+      "fileExists": "檔案已存在",
+      "activeTransfersTitle": "正在進行的傳輸",
+      "terminate": "終止",
+      "clearActiveConfirm": "目前有 {count} 個正在進行的傳輸，終止後無法恢復，是否繼續？",
+      "dismissActiveConfirm": "該傳輸仍在進行中，是否終止？",
+      "transferCancelled": "傳輸已終止"
     },
     "zmodem": {
       "downloadTitle": "ZMODEM Download: {name}",

@@ -2063,7 +2063,12 @@
       "deleteFailed": "Failed to delete: {error}",
       "bastionMenuHint": "Lütfen önce terminalde hedef ana bilgisayara girin, ardından SFTP'yi yenileyin",
       "permissionDenied": "Mevcut hesabın bu dizine erişim izni yok",
-      "fileExists": "Dosya zaten var"
+      "fileExists": "Dosya zaten var",
+      "activeTransfersTitle": "Aktif Transferler",
+      "terminate": "Sonlandır",
+      "clearActiveConfirm": "{count} aktif transfer var. Sonlandırmak geri alınamaz. Devam edilsin mi?",
+      "dismissActiveConfirm": "Bu transfer hâlâ devam ediyor. Sonlandırılsın mı?",
+      "transferCancelled": "Transfer sonlandırıldı"
     },
     "zmodem": {
       "downloadTitle": "ZMODEM Download: {name}",

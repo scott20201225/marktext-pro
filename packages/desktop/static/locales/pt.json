@@ -2063,7 +2063,12 @@
       "deleteFailed": "Failed to delete: {error}",
       "bastionMenuHint": "Primeiro entre no host de destino no terminal e depois atualize o SFTP",
       "permissionDenied": "A conta atual não tem permissão para acessar este diretório",
-      "fileExists": "O arquivo já existe"
+      "fileExists": "O arquivo já existe",
+      "activeTransfersTitle": "Transferências ativas",
+      "terminate": "Encerrar",
+      "clearActiveConfirm": "Há {count} transferência(s) ativa(s). Encerrá-las não pode ser desfeito. Continuar?",
+      "dismissActiveConfirm": "Esta transferência ainda está em andamento. Encerrá-la?",
+      "transferCancelled": "Transferência encerrada"
     },
     "zmodem": {
       "downloadTitle": "ZMODEM Download: {name}",

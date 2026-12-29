@@ -2064,7 +2064,12 @@
       "deleteFailed": "Failed to delete: {error}",
       "bastionMenuHint": "Bitte wechseln Sie zuerst im Terminal zum Zielhost und aktualisieren Sie dann SFTP",
       "permissionDenied": "Das aktuelle Konto hat keine Berechtigung für dieses Verzeichnis",
-      "fileExists": "Datei existiert bereits"
+      "fileExists": "Datei existiert bereits",
+      "activeTransfersTitle": "Aktive Übertragungen",
+      "terminate": "Beenden",
+      "clearActiveConfirm": "Es gibt {count} aktive Übertragung(en). Ein Beenden kann nicht rückgängig gemacht werden. Fortfahren?",
+      "dismissActiveConfirm": "Diese Übertragung läuft noch. Beenden?",
+      "transferCancelled": "Übertragung beendet"
     },
     "zmodem": {
       "downloadTitle": "ZMODEM Download: {name}",
