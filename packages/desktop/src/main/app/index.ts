@@ -20,6 +20,7 @@ import { registerKeyboardListeners } from '../keyboard'
 import { registerGlobalShortcuts } from '../keyboard/globalShortcuts'
 import { getCaptureWindowManager } from '../windows/captureWindow'
 import { getPinWindowManager } from '../windows/pinWindow'
+import { isTopOverlayWindow } from '../windows/topNoticeOverlay'
 import { getClipboardService } from '../clipboard'
 import { withSuspendedWatchersForPath } from '../filesystem/watcher'
 import { selectTheme } from '../menu/actions/theme'
@@ -222,7 +223,9 @@ class App {
       } catch {}
       // Guard 4: Never quit if any BrowserWindow is still alive in Electron
       try {
-        const liveWins = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed())
+        const liveWins = BrowserWindow.getAllWindows().filter(
+          (w) => !w.isDestroyed() && !isTopOverlayWindow(w)
+        )
         if (liveWins.length > 0) {
           return
         }

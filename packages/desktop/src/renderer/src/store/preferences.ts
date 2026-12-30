@@ -20,6 +20,7 @@ export type SequenceTheme = 'hand' | 'simple'
 export type ScreenshotSaveMethod = 'attachment' | 'base64'
 export type FileSortBy = 'created' | 'modified' | 'title' | 'type' | 'size'
 export type FileSortOrder = 'asc' | 'desc'
+export type GitPanelMode = 'drawer' | 'fullscreen'
 
 export interface PreferencesState {
   // ----- General -----
@@ -32,6 +33,7 @@ export interface PreferencesState {
   wordWrapInToc: boolean
   fileSortBy: FileSortBy | string
   fileSortOrder: FileSortOrder | string
+  gitPanelMode: GitPanelMode | string
   startUpAction: StartUpAction | string
   restoreLayoutState: boolean
   defaultDirectoryToOpen: string
@@ -140,6 +142,7 @@ export const usePreferencesStore = defineStore('preferences', {
     wordWrapInToc: false,
     fileSortBy: 'title',
     fileSortOrder: 'asc',
+    gitPanelMode: 'drawer',
     startUpAction: 'restoreAll',
     restoreLayoutState: true,
     defaultDirectoryToOpen: '',
@@ -248,6 +251,9 @@ export const usePreferencesStore = defineStore('preferences', {
       }
 
       this.frostedGlass = false
+      if (this.gitPanelMode !== 'fullscreen' && this.gitPanelMode !== 'drawer') {
+        this.gitPanelMode = 'drawer'
+      }
 
       if (typeof document !== 'undefined' && document.body) {
         document.body.classList.add('frosted-opaque')
@@ -279,6 +285,9 @@ export const usePreferencesStore = defineStore('preferences', {
     SET_SINGLE_PREFERENCE({ type, value }: SingleSetPreferencePayload): void {
       if (type === 'frostedGlass') {
         value = false
+      }
+      if (type === 'gitPanelMode' && value !== 'fullscreen' && value !== 'drawer') {
+        value = 'drawer'
       }
 
       // Update local state

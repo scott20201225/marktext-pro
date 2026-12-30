@@ -41,6 +41,23 @@ const createBufferedLayoutState = (state: unknown): BufferedLayout | null => {
 const initialWidth = localStorage.getItem('side-bar-width')
 const initialSideBarWidth = normalizeSideBarWidth(initialWidth)
 const initialDocumentTocVisible = localStorage.getItem('document-toc-visible') === 'true'
+const GIT_DRAWER_HEIGHT_KEY = 'git-drawer-height-v3'
+const getDefaultGitDrawerHeight = (): number => {
+  const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 960
+  return Math.min(540, Math.max(440, Math.round(viewportHeight * 0.48)))
+}
+const normalizeGitDrawerHeight = (h: unknown): number => {
+  if (h === null || h === undefined || h === '') {
+    return getDefaultGitDrawerHeight()
+  }
+  const num = Number(h)
+  const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 1000
+  const maxAllowed = Math.max(640, Math.round(viewportHeight * 0.78))
+  return Number.isFinite(num) && num > 0
+    ? Math.min(maxAllowed, Math.max(280, Math.round(num)))
+    : getDefaultGitDrawerHeight()
+}
+const initialGitDrawerHeight = normalizeGitDrawerHeight(localStorage.getItem(GIT_DRAWER_HEIGHT_KEY))
 
 export const useLayoutStore = defineStore('layout', () => {
   const rightColumn = ref<string>('files')
@@ -48,6 +65,8 @@ export const useLayoutStore = defineStore('layout', () => {
   const showSideBar = ref(true)
   const sideBarWidth = ref<number>(initialSideBarWidth)
   const showDocumentToc = ref<boolean>(initialDocumentTocVisible)
+  const showGitDrawer = ref<boolean>(false)
+  const gitDrawerHeight = ref<number>(initialGitDrawerHeight)
 
   // Actual rendered sidebar width. `sideBarWidth` is the right-column width
   // (clamped to ≥220 by `normalizeSideBarWidth`); when `rightColumn` is empty
@@ -167,11 +186,23 @@ export const useLayoutStore = defineStore('layout', () => {
     debouncedSendBufferedState()
   }
 
+  function TOGGLE_GIT_DRAWER(force?: boolean): void {
+    showGitDrawer.value = typeof force === 'boolean' ? force : !showGitDrawer.value
+  }
+
+  function SET_GIT_DRAWER_HEIGHT(height: number): void {
+    const clamped = normalizeGitDrawerHeight(height)
+    gitDrawerHeight.value = clamped
+    localStorage.setItem(GIT_DRAWER_HEIGHT_KEY, String(clamped))
+  }
+
   return {
     rightColumn,
     showSideBar,
     sideBarWidth,
     showDocumentToc,
+    showGitDrawer,
+    gitDrawerHeight,
     effectiveSideBarWidth,
     SET_LAYOUT,
     CREATE_BUFFERED_STATE,
@@ -182,6 +213,8 @@ export const useLayoutStore = defineStore('layout', () => {
     DISPATCH_LAYOUT_MENU_ITEMS,
     CHANGE_SIDE_BAR_WIDTH,
     TOGGLE_DOCUMENT_TOC,
-    TOGGLE_SIDE_BAR
+    TOGGLE_SIDE_BAR,
+    TOGGLE_GIT_DRAWER,
+    SET_GIT_DRAWER_HEIGHT
   }
 })
