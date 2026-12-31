@@ -1043,8 +1043,7 @@
       "importCustomThemes": "Import custom themes",
       "importTheme": "Import Theme",
       "openFolder": "Open Folder",
-      "openThemesFolder": "Open themes folder",
-      "frostedGlass": "Enable frosted glass"
+      "openThemesFolder": "Open themes folder"
     },
     "keybindings": {
       "title": "Keybindings",
@@ -2084,8 +2083,6 @@
     "sortFiles": "Sort Files",
     "sortAscending": "Ascending",
     "sortDescending": "Descending",
-    "frostedGlassEnabled": "Frosted Glass: On",
-    "frostedGlassDisabled": "Frosted Glass: Off",
     "refreshWorkspace": "Refresh Files",
     "locateActiveFile": "Locate Current File"
   },

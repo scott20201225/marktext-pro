@@ -801,8 +801,7 @@
       "importCustomThemes": "Importar temas personalizados",
       "importTheme": "Importar Tema",
       "openFolder": "Abrir Carpeta",
-      "openThemesFolder": "Abrir carpeta de temas",
-      "frostedGlass": "Activar vidrio esmerilado"
+      "openThemesFolder": "Abrir carpeta de temas"
     },
     "keybindings": {
       "title": "Atajos de Teclado",
@@ -2609,8 +2608,6 @@
     "sortFiles": "Ordenar archivos",
     "sortAscending": "Ascendente",
     "sortDescending": "Descendente",
-    "frostedGlassEnabled": "Vidrio esmerilado: Activado",
-    "frostedGlassDisabled": "Vidrio esmerilado: Desactivado",
     "refreshWorkspace": "Actualizar archivos",
     "locateActiveFile": "Ubicar archivo actual"
   },
