@@ -180,7 +180,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useProjectStore } from '@/store/project'
 import { useEditorStore } from '@/store/editor'
@@ -227,7 +227,7 @@ const editorStore = useEditorStore()
 const preferencesStore = usePreferencesStore()
 
 // Computed properties
-const { createCache, renameCache, clipboard, activeItem, isWorkspaceScanning } = storeToRefs(projectStore)
+const { createCache, renameCache, clipboard, activeItem, isWorkspaceScanning, revealRequest } = storeToRefs(projectStore)
 const { openedFilesInSidebar } = storeToRefs(preferencesStore)
 
 const isRootActive = computed<boolean>(() => {
@@ -382,6 +382,82 @@ const renameRootFromKeyboard = (): void => {
 const renameRootOnBlur = (): void => {
   if (!skipNextBlur) renameRoot()
 }
+
+let locatePulseTimer: ReturnType<typeof setTimeout> | null = null
+let activeLocatedEl: HTMLElement | null = null
+
+const isSamePath = (a: string, b: string): boolean => {
+  return window.fileUtils?.isSamePathSync
+    ? window.fileUtils.isSamePathSync(a, b)
+    : a === b
+}
+
+const clearLocatePulse = (): void => {
+  if (locatePulseTimer !== null) {
+    clearTimeout(locatePulseTimer)
+    locatePulseTimer = null
+  }
+  if (activeLocatedEl) {
+    activeLocatedEl.classList.remove('is-located')
+    activeLocatedEl = null
+  }
+}
+
+const performReveal = async (req: { pathname: string; nonce: number }): Promise<void> => {
+  if (!showDirectories.value) {
+    showDirectories.value = true
+    localStorage.setItem(SHOW_DIRECTORIES_KEY, 'true')
+  }
+
+  let targetEl: HTMLElement | null = null
+  for (let attempt = 0; attempt < 8; attempt++) {
+    await nextTick()
+    if (revealRequest.value?.nonce !== req.nonce) return
+    const candidates = document.querySelectorAll<HTMLElement>('.tree-wrapper [data-pathname]')
+    for (const el of candidates) {
+      const p = el.dataset.pathname
+      if (p && isSamePath(p, req.pathname)) {
+        targetEl = el
+        break
+      }
+    }
+    if (targetEl) break
+  }
+
+  if (targetEl) {
+    targetEl.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' })
+    clearLocatePulse()
+    // Force reflow so rapid consecutive clicks restart the highlight pulse.
+    void targetEl.offsetWidth
+    targetEl.classList.add('is-located')
+    activeLocatedEl = targetEl
+    locatePulseTimer = setTimeout(() => {
+      if (activeLocatedEl === targetEl) {
+        targetEl.classList.remove('is-located')
+        activeLocatedEl = null
+      }
+      locatePulseTimer = null
+    }, 1250)
+  }
+
+  if (revealRequest.value?.nonce === req.nonce) {
+    projectStore.revealRequest = null
+  }
+}
+
+watch(
+  revealRequest,
+  (req) => {
+    if (req) {
+      void performReveal(req)
+    }
+  },
+  { immediate: true }
+)
+
+onBeforeUnmount(() => {
+  clearLocatePulse()
+})
 
 onMounted(() => {
   bus.on('SIDEBAR::show-new-input', handleInputFocus)

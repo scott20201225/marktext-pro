@@ -2086,7 +2086,8 @@
     "sortDescending": "Descending",
     "frostedGlassEnabled": "Frosted Glass: On",
     "frostedGlassDisabled": "Frosted Glass: Off",
-    "refreshWorkspace": "Refresh Files"
+    "refreshWorkspace": "Refresh Files",
+    "locateActiveFile": "Locate Current File"
   },
   "statusBar": {
     "wordsReadTime": "{words} words · ~{mins} min"

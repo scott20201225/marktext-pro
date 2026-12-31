@@ -769,6 +769,8 @@ export const useProjectStore = defineStore('project', () => {
   const projectTree = ref<ProjectTree | null>(null)
   const pendingTreeEvents = ref<PendingEvent[]>([])
   const isWorkspaceScanning = ref<boolean>(false)
+  const revealRequest = ref<{ pathname: string; nonce: number } | null>(null)
+  let revealNonce = 0
 
   const preferencesStore = usePreferencesStore()
 
@@ -1121,6 +1123,40 @@ export const useProjectStore = defineStore('project', () => {
     if (!parentDir) return
 
     SELECT_FOLDER_BY_PATH(parentDir)
+  }
+
+  function REVEAL_FILE_IN_TREE(filePath: string | null | undefined): boolean {
+    if (!projectTree.value || !filePath) return false
+    const normalizedFile = normalizeProjectRoot(filePath)
+    const rootPath = normalizeProjectRoot(projectTree.value.pathname)
+    if (!isSameOrDescendantPath(normalizedFile, rootPath)) return false
+
+    const expandAncestors = (node: ProjectTree): boolean => {
+      if (node.files.some((file) => isProjectPathMatch(file.pathname, normalizedFile))) {
+        if (node.isCollapsed) node.isCollapsed = false
+        return true
+      }
+      for (const folder of node.folders) {
+        const child = folder as ProjectTree
+        if (isProjectPathMatch(child.pathname, normalizedFile)) {
+          if (node.isCollapsed) node.isCollapsed = false
+          return true
+        }
+        if (expandAncestors(child)) {
+          if (node.isCollapsed) node.isCollapsed = false
+          return true
+        }
+      }
+      return false
+    }
+
+    expandAncestors(projectTree.value)
+    const targetNode = findTreeNodeByPath(projectTree.value, normalizedFile)
+    if (targetNode) {
+      activeItem.value = targetNode
+    }
+    revealRequest.value = { pathname: normalizedFile, nonce: ++revealNonce }
+    return true
   }
 
   function CHANGE_CLIPBOARD(data: ClipboardEntry | null): void {
@@ -1672,6 +1708,7 @@ export const useProjectStore = defineStore('project', () => {
     projectTree,
     pendingTreeEvents,
     isWorkspaceScanning,
+    revealRequest,
     OPEN_PROJECT,
     CREATE_BUFFERED_STATE,
     RESTORE_BUFFERED_STATE,
@@ -1680,6 +1717,7 @@ export const useProjectStore = defineStore('project', () => {
     CHANGE_ACTIVE_ITEM,
     SELECT_FOLDER_BY_PATH,
     SELECT_PARENT_FOLDER_FOR_FILE,
+    REVEAL_FILE_IN_TREE,
     CHANGE_CLIPBOARD,
     ASK_FOR_OPEN_PROJECT,
     LISTEN_FOR_SIDEBAR_CONTEXT_MENU,
